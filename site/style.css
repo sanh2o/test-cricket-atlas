@@ -940,3 +940,50 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
     min-width: 0;
   }
 }
+
+/* Zoom bar above each canvas */
+.zoom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.zoom-hint {
+  margin-right: auto;
+  font-size: 13.5px;
+  color: #63605b;
+}
+.zoom-bar button {
+  min-width: 38px;
+  min-height: 34px;
+}
+.canvas-sheet canvas.is-zoomed {
+  cursor: grab;
+  touch-action: none;
+}
+
+/* Bowlers and their initials */
+.bowler-list {
+  margin-top: 12px;
+  font-size: 13.5px;
+  line-height: 1.75;
+}
+.bowler-list h3 {
+  margin: 8px 0 2px;
+  font-size: 13.5px;
+}
+.bowler-list span {
+  display: inline-block;
+  margin-right: 10px;
+  white-space: nowrap;
+}
+.bowler-list b {
+  padding: 0 4px;
+  border-left: 3px solid;
+  border-radius: 2px;
+}
+.bowler-list b.is-seam { border-color: #0f8088; background: #b9dcdd; }
+.bowler-list b.is-spin { border-color: #8a4fb0; background: #dccae8; }
+.bowler-list b.is-other { border-color: #7d786d; background: #dad7d0; }

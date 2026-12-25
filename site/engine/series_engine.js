@@ -8,7 +8,7 @@
 
   function prepSeries(M) {
     const C = window.TCA;
-    const { overPts, ensureMatchColors } = C;
+    const { overPts, ensureMatchColors, bowl } = C;
     if (M.ready) return M;
 
     ensureMatchColors(M);
@@ -23,11 +23,11 @@
     M.tw = 764 / mx;
 
     // Dynamic vertical spacing so 2, 3, 4, or 5 Tests never collide with WHO PLAYED or adjacent six loops
-    const innStep = nTests >= 5 ? 52 : nTests === 4 ? 54 : 56;
+    const innStep = nTests >= 5 ? 74 : 76; // letters, odds strip, bowling strip, marks
     const topPad = nTests >= 5 ? 72 : 76;
-    const bottomPad = nTests >= 5 ? 26 : 28;
+    const bottomPad = nTests >= 5 ? 14 : 16;
     M.kyLoop = nTests >= 5 ? 0.62 : 0.68;
-    let curY = 192;
+    let curY = 218;
     let t = 0.45;
 
     tests.forEach((q) => {
@@ -46,6 +46,18 @@
         (i.o || []).forEach((o) => {
           o.pts = overPts(o, M.tw);
         });
+        i.x = i.x || [];
+        i.b = i.b || (i.o || []).map(() => -1);
+        i.B = {
+          inn: i,
+          b: i.b,
+          bowlers: (M.bowlers && M.bowlers[1 - i.sd]) || [],
+          tw: M.tw,
+          from: 0,
+          to: i.b.length,
+          spells: bowl.spellsOf(i.b),
+          tide: bowl.tideOf(i, (i.o || []).map((o) => o.r))
+        };
       });
       q.h = topPad + Math.max(2, innList.length) * innStep + bottomPad;
       q.t1 = t;
@@ -84,17 +96,15 @@
     const C = window.TCA;
     const {
       PW, clamp, lerp, ease, mixC, resetTheme, state,
-      FT, CAP, code, text, fit, box, disc, overPath, RED, DRAW_GREY
+      FT, CAP, code, text, fit, box, disc, overPath, RED, DRAW_GREY, bowl, ovs
     } = C;
 
     prepSeries(M);
     const CH = M.CH || 1920;
-    const cw = ctx.canvas.width;
-    const ch = ctx.canvas.height;
     t = clamp(t, 0, M.dur - 0.001);
 
     resetTheme(ctx);
-    ctx.setTransform(cw / PW, 0, 0, ch / CH, 0, 0);
+    C.baseTransform(ctx, CH);
     ctx.globalAlpha = 1;
     box(0, 0, PW, CH, state.PAPER);
     state.BG = state.PAPER;
@@ -143,6 +153,9 @@
       'left',
       1036
     );
+
+    bowl.legend(22, 168);
+    const labels = []; // drawn last, so the next innings never covers them
 
     // Tests
     (M.tests || []).forEach((q, n) => {
@@ -203,6 +216,12 @@
           fit(scoreStr, 144, i.y - 3, FT(19, 700), state.INK, 'right', 82);
         }
 
+        const bx = (k) => M.sx + k * M.tw;
+        const by = i.y + 17.5;
+        const bBot = by + bowl.lanesH();
+        bowl.drawTide(i.B, bx, i.y - 2, u, 4.3);
+        bowl.drawColumns(i.B, bx, i.y - 28, bBot, u);
+
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         overs.forEach((o, k) => {
@@ -229,8 +248,20 @@
             disc(M.sx + (k + 0.5) * M.tw, i.y - 3 - e * 8.5, 4.1, RED);
           }
         });
+
+        bowl.drawLanes(i.B, bx, by, u);
+        labels.push(() => bowl.drawMarks(i.B, bx, bBot, u, { xMax: 912 }));
+
+        // Out for almost nothing: the empty paper beside the short line says it
+        if (i.W >= 10 && i.R <= bowl.LOW && u >= L) {
+          const xo = bx(L) + 24;
+          const w = text('ALL OUT ' + i.R, xo, i.y + 4, FT(33, 700), RED);
+          text('in ' + ovs(i.n) + ' overs', xo + w + 10, i.y + 4, FT(17, 500), state.SOFT);
+        }
       });
     });
+
+    labels.forEach((f) => f());
 
     // Subtle Keen-Eye Signature Motif (plus optional spotlight when spoiler toggled)
     if (C.drawSeriesMotif) {

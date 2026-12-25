@@ -30,6 +30,7 @@
     const xFull1 = M.sx + (oe + 1) * M.tw;
     const xm = (x0 + xFull1) / 2;
     const y = inn.y;
+    const yu = y + (inn.z ? 34 : 24); // underlines sit below the bowling strip
     const spanW = Math.max(8, x1 - x0);
     const fullW = Math.max(12, xFull1 - x0);
     const type = String(spec.type || '').toLowerCase();
@@ -47,12 +48,12 @@
         ctx.strokeStyle = GOLD;
         ctx.lineWidth = 2.5;
         ctx.beginPath();
-        ctx.moveTo(x0, y + 14.5);
-        ctx.lineTo(x1, y + 14.5);
+        ctx.moveTo(x0, yu + 14.5);
+        ctx.lineTo(x1, yu + 14.5);
         ctx.stroke();
-        disc(x0, y + 14.5, 2.7, GOLD);
-        if (prog >= oe + 0.4) disc(xFull1, y + 14.5, 2.7, GOLD);
-        spotY = y + 14;
+        disc(x0, yu + 14.5, 2.7, GOLD);
+        if (prog >= oe + 0.4) disc(xFull1, yu + 14.5, 2.7, GOLD);
+        spotY = yu + 14;
         break;
       }
       case 'ankle_plaster': {
@@ -74,12 +75,12 @@
         const steps = Math.max(8, Math.round(spanW / 3.2));
         for (let k = 0; k <= steps; k++) {
           const px = lerp(x0, x1, k / steps);
-          const py = y + 15 + Math.sin(k * 1.15) * 2.4;
+          const py = yu + 15 + Math.sin(k * 1.15) * 2.4;
           if (k === 0) ctx.moveTo(px, py);
           else ctx.lineTo(px, py);
         }
         ctx.stroke();
-        spotY = y + 15;
+        spotY = yu + 15;
         break;
       }
       case 'chase_surge': {
@@ -108,10 +109,10 @@
           for (let k = 0; k < cols; k++) {
             const bx = x0 + k * (brickW + 1.3) + (r ? brickW * 0.5 : 0);
             if (bx + brickW > x1 + 2) break;
-            box(bx, y + 14 + r * (brickH + 1.1), brickW, brickH, (k + r) % 6 === 0 ? mixC('#FFFFFF', col, 0.48) : col);
+            box(bx, yu + 14 + r * (brickH + 1.1), brickW, brickH, (k + r) % 6 === 0 ? mixC('#FFFFFF', col, 0.48) : col);
           }
         }
-        spotY = y + 16;
+        spotY = yu + 16;
         break;
       }
       case 'collapse_fracture': {
@@ -127,10 +128,12 @@
         ctx.lineTo(xFull1 + 4, y + 14);
         ctx.stroke();
         // Subtle dashed underline under the collapsed innings
-        ctx.globalAlpha = 0.45 * vis;
-        ctx.setLineDash([2.5, 2.5]);
-        line(x0, y + 14.5, x1, y + 14.5, RED, 1.3);
-        ctx.setLineDash([]);
+        if (!inn.z) {
+          ctx.globalAlpha = 0.45 * vis;
+          ctx.setLineDash([2.5, 2.5]);
+          line(x0, yu + 14.5, x1, yu + 14.5, RED, 1.3);
+          ctx.setLineDash([]);
+        }
         spotX = xFull1 + 4;
         spotY = y;
         spotRx = Math.max(20, fullW / 2 + 8);
@@ -186,19 +189,19 @@
         const step = Math.max(8, Math.min(14, fullW / 6));
         for (let px = x0 + 4; px <= x1 - 2; px += step) {
           ctx.beginPath();
-          ctx.arc(px, y + 14.5, 3.4, 0.25, Math.PI * 1.35);
+          ctx.arc(px, yu + 14.5, 3.4, 0.25, Math.PI * 1.35);
           ctx.stroke();
         }
-        spotY = y + 14;
+        spotY = yu + 14;
         break;
       }
       case 'marathon_ribbon': {
         // Subtle double baseline underline across a marathon stand/innings
         ctx.globalAlpha = 0.74 * vis;
         const col = M.txt[inn.sd] || GOLD;
-        line(x0, y + 14.2, x1, y + 14.2, col, 1.4);
-        line(x0 + 3, y + 17.2, Math.max(x0 + 3, x1 - 3), y + 17.2, col, 1.1);
-        spotY = y + 15.5;
+        line(x0, yu + 14.2, x1, yu + 14.2, col, 1.4);
+        line(x0 + 3, yu + 17.2, Math.max(x0 + 3, x1 - 3), yu + 17.2, col, 1.1);
+        spotY = yu + 15.5;
         break;
       }
       case 'rain_curtain': {
@@ -252,7 +255,7 @@
         ctx.strokeStyle = GOLD;
         ctx.lineWidth = 1.2;
         ctx.globalAlpha = 0.55 * vis;
-        line(x0, y + 14.5, x1, y + 14.5, GOLD, 1.3);
+        line(x0, yu + 14.5, x1, yu + 14.5, GOLD, 1.3);
         spotX = cx;
         spotY = cy;
         spotRx = 20;
@@ -262,9 +265,9 @@
         ctx.globalAlpha = 0.72 * vis;
         ctx.strokeStyle = GOLD;
         ctx.lineWidth = 1.6;
-        line(x0, y + 14.5, x1, y + 14.5, GOLD, 1.6);
-        disc(xm, y + 14.5, 2.5, RED);
-        spotY = y + 14.5;
+        line(x0, yu + 14.5, x1, yu + 14.5, GOLD, 1.6);
+        disc(xm, yu + 14.5, 2.5, RED);
+        spotY = yu + 14.5;
       }
     }
 

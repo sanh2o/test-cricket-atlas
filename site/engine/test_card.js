@@ -27,6 +27,7 @@
       let c = null;
       O.forEach((o) => {
         if (o.o % 2 !== z) return;
+        if (!o.w) { c = null; return; } // bowler of this over is not recorded
         const dObj = D[o.day - 1];
         const r = dObj && dObj.rain;
         const brk =
@@ -110,7 +111,7 @@
 
   function drawCardTest(M, t, ce) {
     const K = window.TCA;
-    const { ease, mixC, state, FT, CAP, text, fit, box, tipbar, RED, DRAW_GREY, SEL } = K;
+    const { ease, mixC, state, FT, CAP, text, fit, box, tipbar, RED, DRAW_GREY, SEL, bowl } = K;
     const G = state.G;
     const C = cardTest(M);
     const tt = t - M.cardAt;
@@ -236,6 +237,9 @@
       const spBase = stBase + stStep * 2 + 2;
       const spH = 10.5 * stripScale;
       const spStep = 12 * stripScale;
+      if (n === 0 && M.source === 'scorecard-reconstructed') {
+        fit('Bowling order over by over is not on the scorecard, so no spells are drawn.', 25, spBase + spH, FT(12 * stripScale, 500), state.SOFT, 'left', 700);
+      }
       C.sp
         .filter((s) => s.day === n + 1)
         .forEach((s) => {
@@ -244,15 +248,28 @@
           const yy = spBase + s.e * spStep;
           G.save();
           G.globalAlpha *= dm(s.w);
-          G.strokeStyle = mixC(cs[s.sd], M.col[s.sd], 0.5);
-          G.lineWidth = 1;
-          G.strokeRect(x + 0.5, yy + 0.5, w - 1, spH);
+          const bw = ((M.bowlers && M.bowlers[s.sd]) || []).find((q) => q[0] === s.w);
+          const c = bowl.STYLE[bw ? bw[2] : 'other'].col;
+          box(x, yy, w, spH, mixC('#FFFFFF', c, 0.36));
+          box(x, yy, Math.min(2, w), spH, c);
           const f = s.w + ' ' + s.n + '-' + s.k + '-' + s.r;
           G.font = FT(9.8 * stripScale, 500);
-          if (w > 18) fit(w > G.measureText(f).width * 0.8 + 6 ? f : s.w, x + 3, yy + spH * 0.84, FT(9.8 * stripScale, 500), state.INK, 'left', w - 6);
+          if (M.source === 'scorecard-reconstructed') fit(s.w + ' ' + (O[s.a].k || []).length + ' for ' + s.r, x + w + 4, yy + spH * 0.84, FT(11 * stripScale, 600), state.INK, x > 940 ? 'right' : 'left', 0);
+          else if (w > 18) fit(w > G.measureText(f).width * 0.8 + 6 ? f : s.w, x + 3, yy + spH * 0.84, FT(9.8 * stripScale, 500), state.INK, 'left', w - 6);
           G.restore();
         });
       G.restore();
+    });
+
+    // Special overs, named above the letters
+    (M.strips || []).forEach((S) => {
+      const y = C.y0 + (S.day - 1) * C.rh + C.topOff;
+      S.inn.x.forEach(([k, w, hat]) => {
+        if (k < S.from || k >= S.to) return;
+        const x = C.X(S.L[k].g) + (M.tw * 1036) / 1852;
+        const s = hat ? 'HAT-TRICK' : w > 2 ? w + ' in the over' : String(w);
+        text(s, Math.min(x, 1052), y - 26, FT(w > 2 || hat ? 13 : 11.5, 700), RED, w > 2 && x > 960 ? 'right' : 'center', cl(1));
+      });
     });
 
     // Highlight selected over/spell

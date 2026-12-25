@@ -5,17 +5,15 @@
   function drawKey(ctx) {
     const C = window.TCA;
     const {
-      PW, PH, RED, GOLD, DRAW_GREY,
+      PW, RED, GOLD, DRAW_GREY,
       lerp, mixC, resetTheme, state,
-      FT, CAP, text, fit, box, disc, line, ballAt, plaster, overPts, overPath, pitch, rainWindow
+      FT, CAP, text, fit, box, disc, line, ballAt, plaster, overPts, overPath, pitch, rainWindow, bowl
     } = C;
 
-    const cw = ctx.canvas.width;
-    const ch = ctx.canvas.height;
     resetTheme(ctx);
-    ctx.setTransform(cw / PW, 0, 0, ch / PH, 0, 0);
+    C.baseTransform(ctx, C.KEY_H);
     ctx.globalAlpha = 1;
-    box(0, 0, PW, PH, state.PAPER);
+    box(0, 0, PW, C.KEY_H, state.PAPER);
 
     const blue = '#1F5FBF';
     const gold = '#C98A00';
@@ -80,8 +78,40 @@
       });
     }
 
+    // 3. Bowling strip, special overs, run-rate wash
+    H('3. The strip: who bowled, age of the ball, run rate', 710);
+    {
+      const y = 812;
+      const names = [['Bumrah', 'JB', 'seam'], ['Ashwin', 'RA', 'spin'], ['Tendulkar', 'ST', 'other'], ['Shami', 'MS', 'seam']];
+      const b = Array.from({ length: 96 }, (_, k) => (k % 2 ? (k < 16 ? 3 : k < 58 ? 1 : k < 76 ? 0 : 1) : k < 20 ? 0 : k < 40 ? 3 : k < 52 ? 2 : k < 78 ? 1 : 0));
+      const runs = b.map((_, k) => (k < 30 ? 2 + (k % 3) : k < 56 ? (k % 5 ? 0 : 1) : 6 + (k % 4)));
+      const inn = { nb: [0, 80], x: [[34, 2, 0], [47, 3, 0], [70, 3, 1]] };
+      const I = { inn, b, bowlers: names, tw: 10, from: 0, to: 96, spells: bowl.spellsOf(b), tide: bowl.tideOf(inn, runs) };
+      const X0 = (k) => 60 + k * 10;
+      bowl.drawTide(I, X0, y, 96, 5.6);
+      bowl.drawColumns(I, X0, y - 46, y + 34, 96);
+      ctx.strokeStyle = state.INK;
+      ctx.lineWidth = 3;
+      runs.forEach((r, k) => {
+        const ov = { r, f: r > 7 ? 1 : 0, s: 0 };
+        ov.pts = overPts(ov, 10);
+        overPath(ov, X0(k), y, 1, 0.8, 1);
+      });
+      inn.x.forEach(([k, n]) => { for (let e = 0; e < n; e++) disc(X0(k) + 5, y - 1 - e * 10, 4.6, RED); });
+      bowl.drawLanes(I, X0, y + 13, 96, { h: 11, r: 4.4 });
+      bowl.drawMarks(I, X0, y + 36, 96, { f: 10.5 });
+      const say = (s2, n) => fit(s2, 60, 888 + n * 27, FT(21, 500), state.SOFT, 'left', 960);
+      say('One lane for each end. Teal is seam, purple is spin, grey is a bowler of mixed or rare style. Initials mark each change.', 0);
+      say('Cherry ball and sheen: a new ball, shown for its first 15 overs. Hollow and dashed: the next one falls due after 80 overs', 1);
+      say('(the data does not say when it was taken). Red below: 2 or 3 wickets in an over, or a named hat-trick.', 2);
+      say('A red bracket is a collapse: 6 or more wickets for 20 runs or fewer. All out for 80 or fewer is written beside the line.', 3);
+      say('The pale wash is the run rate over about 11 overs: it drains in a stall and swells under attack, darker above 5 an over.', 4);
+    }
+
+    ctx.save();
+    ctx.translate(0, 364);
     // 3. Test-match elements
-    H('3. Inside a Test match: pitch, ball age, rain & injuries', 710);
+    H('4. Inside a Test match: pitch, ball age, rain & injuries', 710);
     {
       const y = 824;
       const dummyM = { days: [{ wear: 0.85 }] };
@@ -117,7 +147,7 @@
     }
 
     // 4. The 3-part odds bar (including Tied Tests!)
-    H('4. The win / draw / win bar — and Tied Tests', 954);
+    H('5. The win / draw / win bar — and Tied Tests', 954);
     {
       const y = 1044;
       // Normal match
@@ -135,7 +165,7 @@
     }
 
     // 5. Series page & Keen-Eye Motifs
-    H('5. Series Longhand & Subtle Keen-Eye Motifs', 1178);
+    H('6. Series Longhand & Subtle Keen-Eye Motifs', 1178);
     {
       const y = 1286;
       // Follow-on golden thread
@@ -167,17 +197,18 @@
     }
 
     // 6. Interactive Test Card
-    H('6. Folding into the Interactive Test Card', 1430);
+    H('7. Folding into the Interactive Test Card', 1430);
     fit('At the end of every standalone Test film (or when you click "Card"), the five days fold into a dense,', 60, 1472, FT(23, 500), state.SOFT, 'left', 960);
     fit('interactive scorecard: odds ribbon, batter stays, bowling spells, and full four-innings tables on one clock.', 60, 1506, FT(23, 500), state.SOFT, 'left', 960);
 
-    H('7. Data Honesty & Provenance', 1600);
+    H('8. Data Honesty & Provenance', 1600);
     fit('Cricsheet Ball-by-Ball: recounted ball-for-ball directly from open Cricsheet JSON with zero discrepancies.', 60, 1642, FT(23, 500), state.SOFT, 'left', 960);
-    fit('Scorecard-Reconstructed: pre-Cricsheet classics (1960, 1986, 2001) anchored to exact official totals & FOW.', 60, 1676, FT(23, 500), state.SOFT, 'left', 960);
+    fit('Scorecard-Reconstructed: pre-Cricsheet classics (1960, 1986, 2001) anchored to exact official totals & FOW. Order of bowlers is left blank.', 60, 1676, FT(23, 500), state.SOFT, 'left', 960);
 
     box(60, 1756, 960, 2, state.INK);
-    fit('SHORTCUTS: SPACE = PLAY / PAUSE · LEFT / RIGHT = STEP · CLICK CARD = INSPECT OVER OR PLAYER', 60, 1806, FT(21, 700), state.INK, 'left', 960);
+    fit('SHORTCUTS: SPACE = PLAY / PAUSE · LEFT / RIGHT = STEP · + / − = ZOOM · CLICK CARD = INSPECT OVER OR PLAYER', 60, 1806, FT(21, 700), state.INK, 'left', 960);
     text('TAP CANVAS OR CLICK CLOSE TO RETURN', 60, 1852, FT(21, 600), RED);
+    ctx.restore();
   }
 
   window.TCA = window.TCA || {};

@@ -328,3 +328,18 @@ Full Iteration 6 Test Match Longhand + Dense Card payload, directly compatible w
 - **`bowl` tuple**: `[shortName, legalBalls, runsConceded, wickets, maidens]`.
 - **`bat` tuple**: `[shortName, runs, balls, fours, sixes, dismissalKindOrNull, [bowler, fielder]OrNull]` or `[shortName, null]` for DNB.
 - **`overs[k].k`**: array of `[batterShortName, runs, dismissalKind, ballsFaced]` for each wicket in that over.
+
+---
+
+## 6. Bowling layer (added 2026-12-25)
+
+Built by `scripts/bowling_layer.py`, drawn by `web/engine/bowling.js`, recounted by `check_bowling()` in `scripts/check_data.py`.
+
+- `bowlers` (series and tests): `[team0List, team1List]`, each row `[shortName, initials, style, fullName]`, in order of first over. `style` is `"seam"`, `"spin"` or `"other"` (mixed or very occasional). Styles are a hand-made table, not Cricsheet data; the build stops on a bowler who is not in it.
+- Per innings (`tests[k].inn[q]` in a series, `inn[q]` in a Test):
+  - `b` (series only): for each over, the index into `bowlers[1 - sd]` of the bowler who started it; `-1` = not recorded. Tests use `overs[k].w`, `""` = not recorded.
+  - `x`: special overs `[overIndex, wickets, hatTrick]` with 2+ wickets (run outs count, retired hurt does not) or a hat-trick completed.
+  - `nb`: overs where a new ball starts (`0`) or falls due (`80`, `160`, ...). Cricsheet does not record when it was actually taken. 1960 and 1986 have only `0`.
+  - `z` (optional): collapse `[firstOver, lastOver, wickets, runs]`, at least 6 wickets for at most 20 runs, counted from the fall of the first of them.
+  - `rec: 1`: reconstructed innings. Its runs per over are synthetic, so the run-rate wash is drawn flat at the true innings average and only documented overs name a bowler. `bpo` = balls per over when not 6.
+- Never fill in a bowler for a reconstructed over by guesswork: until 2026-12-25 the build invented that order and credited Harbhajan's hat-trick over to Ganguly.

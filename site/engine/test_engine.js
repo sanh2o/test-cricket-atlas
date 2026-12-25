@@ -29,7 +29,7 @@
   function yF(M, d, e) {
     const { lerp } = window.TCA;
     const nd = Math.max(1, (M.days || []).length);
-    const stepFull = nd <= 5 ? 146 : 122;
+    const stepFull = nd <= 5 ? 172 : 146; // room for letters, bowling strip and names
     const stepSq = nd <= 5 ? 102 : 88;
     const startY = nd <= 5 ? 560 : 542;
     return startY + d * lerp(stepFull, stepSq, e);
@@ -37,7 +37,7 @@
 
   function prepTest(M) {
     const C = window.TCA;
-    const { clamp, overPts, ensureMatchColors, FT, T0X } = C;
+    const { clamp, overPts, ensureMatchColors, FT, T0X, bowl } = C;
     if (M.ready) return M;
 
     ensureMatchColors(M);
@@ -65,6 +65,24 @@
       age = !k || O[k - 1].i !== o.i || nb.includes(o.g) ? 0 : age + 1;
       o.age = clamp(age / 80);
       o.pts = overPts(o, M.tw, M.events.some((e) => e[0] === 'hurt' && e[1] === o.g));
+    });
+
+    // Bowling strip: spells restart after stumps and rain; a segment is one unbroken stretch of play
+    M.strips = [];
+    (M.inn || []).forEach((q, n) => {
+      const L = O.filter((o) => o.i === n + 1);
+      if (!L.length) return;
+      q.x = q.x || [];
+      const bowlers = (M.bowlers && M.bowlers[1 - q.sd]) || [];
+      const b = L.map((o) => (o.w ? bowlers.findIndex((w) => w[0] === o.w) : -1));
+      const cuts = [];
+      L.forEach((o, k) => {
+        if (k && (o.day !== L[k - 1].day || o.sx - L[k - 1].sx > 1.01)) cuts.push(k);
+      });
+      const base = { inn: q, b, bowlers, spells: bowl.spellsOf(b, cuts), tide: bowl.tideOf(q, L.map((o) => o.r)), L };
+      [0, ...cuts].forEach((from, j) => {
+        M.strips.push({ ...base, tw: M.tw, from, to: j < cuts.length ? cuts[j] : L.length, day: L[from].day });
+      });
     });
 
     // Timing
@@ -257,6 +275,15 @@
     M.names = [];
     D.forEach((_, d) => {
       const put = [];
+      // Keep names clear of the hat-trick / three-in-the-over labels under the strip
+      M.strips.filter((S) => S.day === d + 1).forEach((S) =>
+        S.inn.x.forEach(([k, n, hat]) => {
+          if ((n > 2 || hat) && k >= S.from && k < S.to) {
+            const x = T0X + S.L[k].x + M.tw / 2;
+            put.push([x - 66, 0, x + 66, 12]);
+          }
+        })
+      );
       O.filter((o) => o.day === d + 1).forEach((o) => {
         (o.k || []).forEach((q) => {
           const s = q[0] + ' ' + q[1];
@@ -283,7 +310,7 @@
             }
           }
           put.push(r);
-          M.names.push({ o, s, q, x: r[0] + 5, dy: 24 + r[1] });
+          M.names.push({ o, s, q, x: r[0] + 5, dy: 57 + r[1] });
         });
       });
     });
@@ -521,16 +548,14 @@
     const {
       PW, PH, SB, T0X, RED, DRAW_GREY,
       clamp, lerp, ease, easeOut, mixC, resetTheme, state,
-      FT, code, text, fit, box, disc, streak, ballAt, seesaw, toss, plaster, overPath, passenger, words
+      FT, code, text, fit, box, disc, streak, ballAt, seesaw, toss, plaster, overPath, passenger, words, bowl
     } = C;
 
     prepTest(M);
-    const cw = ctx.canvas.width;
-    const ch = ctx.canvas.height;
     t = clamp(t, 0, M.dur - 0.001);
 
     resetTheme(ctx);
-    ctx.setTransform(cw / PW, 0, 0, ch / PH, 0, 0);
+    C.baseTransform(ctx, PH);
     ctx.globalAlpha = 1;
     box(0, 0, PW, PH, state.PAPER);
     state.BG = state.PAPER;
@@ -625,9 +650,36 @@
       const a = ease((t - o.t0 + 0.1) / 0.4);
       if (a <= 0) return;
       const tc = q.sd === 0 ? c0 : c1;
-      const s = tc + (z.t1 <= t ? ' ' + q.R + (q.W < 10 ? '/' + q.W : '') + (q.dec ? ' dec' : '') : '');
+      const low = q.W >= 10 && q.R <= bowl.LOW;
+      const s = tc + (z.t1 <= t ? ' ' + q.R + (q.W < 10 ? '/' + q.W : '') + (q.dec ? ' dec' : '') + (low ? ' ALL OUT' : '') : '');
       const baseOff = o.x < 78 ? lerp(78, 52, ce) : 0;
-      text(s, Math.max(X(o.x), X(0) + baseOff), Y(o.day - 1) - lerp(62, 31, ce), FT(lerp(18.5, 13.5, ce), 700), M.txt[q.sd], 'left', a);
+      text(s, Math.max(X(o.x), X(0) + baseOff), Y(o.day - 1) - lerp(62, 31, ce), FT(lerp(18.5, 13.5, ce), 700), low && z.t1 <= t ? RED : M.txt[q.sd], 'left', a);
+    });
+
+    // Run-rate tide and bowling strip (the card has its own spell rows, so the strip fades there)
+    const upTo = (S) => {
+      let n = S.from;
+      while (n < S.to && S.L[n].t1 <= t) n++;
+      const o = S.L[n];
+      return n < S.to && o.t0 !== undefined && o.t0 < t ? n + clamp((t - o.t0) / Math.max(0.01, o.t1 - o.t0)) : n;
+    };
+    M.strips.forEach((S) => {
+      const u = upTo(S);
+      if (u <= S.from) return;
+      const y = Y(S.day - 1);
+      const sx = (k) => X(S.L[Math.min(k, S.L.length - 1)].x);
+      S.tw = M.tw * kx;
+      bowl.drawTide(S, sx, y - 1, u, 5.6 * ky);
+      if (ce >= 1) return;
+      const h = 9.6;
+      const top = y + 11;
+      const bot = top + bowl.lanesH(h);
+      ctx.save();
+      ctx.globalAlpha = 1 - ce;
+      bowl.drawColumns(S, sx, y - 46, bot, u);
+      bowl.drawLanes(S, sx, top, u, { h, r: 3.8, a: 1 - ce });
+      bowl.drawMarks(S, sx, bot, u, { f: 9.4, xMax: 1000 });
+      ctx.restore();
     });
 
     // Handwriting strokes
@@ -721,7 +773,7 @@
         ballAt(x - M.tw * 0.6, yy, lerp(7.8, 5.2, ce), 'red', 0, 1);
         ctx.globalAlpha = 1;
         text(
-          'new ball',
+          bowl.isDue(M, v) ? 'new ball due' : 'new ball',
           x - M.tw * 0.6 - 12,
           y - lerp(39, 24, ce),
           FT(lerp(17.5, 11.5, ce), 500),
@@ -768,7 +820,7 @@
       });
       const teamMax = [0, 1].map((sd) => (M.inn || []).filter((q) => q.sd === sd).reduce((acc, q) => acc + q.R, 0));
       const scaleDenom = Math.max(760, Math.max(teamMax[0], teamMax[1], M.target || 0) * 1.14);
-      const yBar = yF(M, (M.days || []).length - 1, e) + lerp(100, 64, e);
+      const yBar = yF(M, (M.days || []).length - 1, e) + lerp(120, 64, e);
       const kr = 926 / scaleDenom;
 
       ctx.save();
@@ -806,7 +858,7 @@
             const x = T0X + targetTotal * kr + 3;
             ctx.globalAlpha = on * pa * za;
             box(x, yBar + chaseSide * 33 - 6, 3.2, 39, state.INK);
-            text('to win', Math.min(x + 9, 930), yBar + chaseSide * 33 + 22, FT(18, 600), state.SOFT);
+            if (R[chaseSide] < targetTotal) text('to win', Math.min(x + 9, 930), yBar + chaseSide * 33 + 22, FT(18, 600), state.SOFT);
           }
         }
       }

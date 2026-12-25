@@ -122,8 +122,18 @@
     INK: INK_DARK,
     SOFT: SOFT_DARK,
     PAPER: PAPER_LIGHT,
-    BG: PAPER_LIGHT
+    BG: PAPER_LIGHT,
+    view: null
   };
+
+  /* Zoom window in logical units: scale s, top-left corner x,y. Everything is redrawn, never stretched. */
+  const VIEW1 = { s: 1, x: 0, y: 0 };
+  function baseTransform(ctx, H) {
+    const v = state.view || VIEW1;
+    const kx = (ctx.canvas.width / PW) * v.s;
+    const ky = (ctx.canvas.height / H) * v.s;
+    ctx.setTransform(kx, 0, 0, ky, -v.x * kx, -v.y * ky);
+  }
 
   function resetTheme(ctx) {
     state.G = ctx;
@@ -664,6 +674,8 @@
     ensureMatchColors,
     state,
     resetTheme,
+    baseTransform,
+    KEY_H: 2264,
     faint,
     FT,
     CAP,

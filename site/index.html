@@ -7,6 +7,7 @@
   <meta name="description" content="Longhand interactive visual atlas of 25 iconic Test cricket series (2001–2025), World Test Championship Finals, and all-time classic Tests including both Tied Tests.">
   <link rel="stylesheet" href="style.css">
   <script defer src="engine/core.js"></script>
+  <script defer src="engine/bowling.js"></script>
   <script defer src="engine/motifs.js"></script>
   <script defer src="engine/series_engine.js"></script>
   <script defer src="engine/test_engine.js"></script>
@@ -69,8 +70,15 @@
 
       <div class="workspace-grid">
         <div class="canvas-column">
-          <div class="canvas-sheet">
+          <div class="canvas-sheet" id="series-stage">
+            <div class="zoom-bar" role="group" aria-label="Zoom">
+              <span id="series-zoom-hint" class="zoom-hint">Zoom in to read the bowlers</span>
+              <button id="series-zoom-out" class="btn-outline btn-sm" type="button" aria-label="Zoom out">−</button>
+              <button id="series-zoom-reset" class="btn-outline btn-sm zoom-val" type="button" aria-label="Reset zoom">1×</button>
+              <button id="series-zoom-in" class="btn-outline btn-sm" type="button" aria-label="Zoom in">+</button>
+            </div>
             <canvas id="series-canvas" role="img" aria-label="Animated Longhand visualization of the selected Test series"></canvas>
+            <div id="series-tip" class="canvas-tip" role="status" hidden></div>
             <div id="series-loading" class="canvas-status" hidden>Loading series data…</div>
           </div>
         </div>
@@ -111,6 +119,8 @@
 
             <div id="series-tests-summary" class="mini-tests-list" aria-label="Test-by-Test summary"></div>
 
+            <div id="series-bowlers" class="bowler-list" aria-label="Bowlers and their initials"></div>
+
             <!-- Keen-Eye Detail Spoiler Toggle (collapsed by default) -->
             <div class="motif-box">
               <button id="motif-toggle" class="motif-toggle" type="button" aria-expanded="false" aria-controls="motif-content">
@@ -144,6 +154,12 @@
       <div class="workspace-grid">
         <div class="canvas-column">
           <div class="canvas-sheet" id="test-stage">
+            <div class="zoom-bar" role="group" aria-label="Zoom">
+              <span id="test-zoom-hint" class="zoom-hint">Zoom in to read the bowlers</span>
+              <button id="test-zoom-out" class="btn-outline btn-sm" type="button" aria-label="Zoom out">−</button>
+              <button id="test-zoom-reset" class="btn-outline btn-sm zoom-val" type="button" aria-label="Reset zoom">1×</button>
+              <button id="test-zoom-in" class="btn-outline btn-sm" type="button" aria-label="Zoom in">+</button>
+            </div>
             <canvas id="test-canvas" role="img" aria-label="Animated Longhand film and interactive scorecard of the selected Test match"></canvas>
             <div id="test-tip" class="canvas-tip" role="status" hidden></div>
             <div id="test-loading" class="canvas-status" hidden>Loading Test match…</div>
@@ -182,6 +198,8 @@
               <h3>Ask the Test Card</h3>
               <p>Click <strong>Card</strong> (or wait for the film to fold), then tap any over, drag across a day for a bowling spell, or tap any batter or bowler name.</p>
             </div>
+
+            <div id="test-bowlers" class="bowler-list" aria-label="Bowlers and their initials"></div>
 
             <p id="test-source-note" class="provenance-note"></p>
           </div>
