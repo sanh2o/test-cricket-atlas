@@ -363,3 +363,14 @@ In every Test with `"source": "cricsheet"`; drawn by `web/engine/pulse.js` and `
 - Win odds are the same as in the series. `sydney-2021` keeps its own, and the series shows those.
 - `caps` are written by `auto_caps()` and every number in them is recounted by `check_captions()`.
 - Someone who retires hurt (Cricsheet: `retired hurt`, `retired not out`) is not a wicket and not credited to the bowler. `inn[].ret` counts those who never came back; with nine wickets down the side is all out and `W` is `10`. Fixed on 2026-12-25: Lord's 2015 (254/2, not 254/3), Adelaide 2024 (26/0, not 26/1), Adelaide 2020 (Cummins 4 for 21, not 5), and one wicket too many during Sydney 2009 and Brisbane 2024.
+
+## 9. Tier 2 and the local library (added 2026-12-25)
+
+- `tests_catalog.json` entries carry `tier`: 1 for the 11 curated Tests, 2 for the ones listed in `main/library/tier2.txt`. All 25 series are Tier 1.
+- Tier 2 and library files have the format of section 8 (`rows: "innings"`, counted captions) with `category: "more-test"`. Nothing in them is written by hand: the closing line is result, top score and best bowling.
+- `light`: the two team colours on the dark monitor. Where two sides look alike (Pakistan and Bangladesh, for example) one takes a second colour, on paper too (`kits()`).
+- **Lost time in a drawn Test:** the win-chance model counts down from 450 overs, but a drawn match ended when time did. The overs not bowled are taken off with the fourth power of the share of the match gone, so the clock reaches zero with the last over. This uses the known length of the match. It is not applied to Tier 1.
+- **Women's Tests:** 400 overs instead of 450, the first innings read on the 450 scale. The model learned from men's Tests only; the summary says so.
+- **Held back** (in the index with the reason, no film): fewer than three innings, penalty runs outside any ball, two wickets on one ball, and the Test awarded at The Oval in 2006.
+- A bowler whose style is not known is grey ("other") in the library and stops the build in the atlas.
+- `web/lab/library/` is local and tailnet only.

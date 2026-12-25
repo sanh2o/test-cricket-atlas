@@ -35,7 +35,7 @@
     M.pulse = true;
     M.fmt = 'Test';
     M.events = M.events || [];
-    M.night = M.teams.map((n, s) => (n === 'England' && VERSUS[M.teams[1 - s]]) || LIGHT[n] || mixC(M.col[s], '#FFFFFF', 0.5));
+    M.night = M.light || M.teams.map((n, s) => (n === 'England' && VERSUS[M.teams[1 - s]]) || LIGHT[n] || mixC(M.col[s], '#FFFFFF', 0.5));
     M.inns = M.rows === 'innings'; // when the ends of the days are not known, a row is an innings
     M.span = Math.max(60, ...M.days.map((d) => d.overs + (d.rain ? d.rain[1] : 0)));
     M.pitch = Math.min(178, 750 / M.days.length);
@@ -585,7 +585,7 @@
     box(22, 1684, 1036, 1.2, SOFT);
     fit(CAP(M.result), 22, 1722, FT(26, 700), winCol(), 'left', 1036);
     fit((M.end && M.end[0]) || '', 22, 1756, FT(21, 600), INK, 'left', 1036);
-    fit(`${M.sourceNote} Win odds are the atlas model. Bowling styles are a hand-made table.`, 22, 1790, FT(17.5, 500), SOFT, 'left', 1036);
+    fit(`${M.sourceNote} Win odds are the atlas model. Bowling styles are ${M.light ? 'from Wikipedia and ' : ''}a hand-made table.`, 22, 1790, FT(17.5, 500), SOFT, 'left', 1036);
     fit(`Tap a player to follow them through the match. Tap an over, or drag across ${M.inns ? 'an innings' : 'a day'}, for that stretch.`, 22, 1820, FT(17.5, 600), INK, 'left', 1036);
     G.restore();
   }

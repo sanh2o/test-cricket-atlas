@@ -234,20 +234,30 @@
         </div>
         <div class="archive-stats" id="archive-stats"></div>
       </div>
+      <div class="archive-tools">
+        <label class="field">
+          <span>Show</span>
+          <select id="archive-tier" aria-label="Filter by tier">
+            <option value="1">Tier 1: the main set</option>
+            <option value="2">Tier 2: close finishes</option>
+            <option value="all">Both tiers</option>
+          </select>
+        </label>
+        <div class="archive-search-wrap">
+          <input id="archive-search" type="search" placeholder="Filter by team, year, venue, or motif…" aria-label="Search archive">
+        </div>
+      </div>
 
-      <div class="archive-section">
+      <div class="archive-section" id="archive-series">
         <div class="archive-section-head">
           <h3>25 Iconic Test Series (2001–2025)</h3>
-          <div class="archive-search-wrap">
-            <input id="archive-search" type="search" placeholder="Filter by team, year, venue, or motif…" aria-label="Search archive">
-          </div>
         </div>
         <div id="archive-series-grid" class="archive-grid"></div>
       </div>
 
       <div class="archive-section">
         <div class="archive-section-head">
-          <h3>WTC Finals &amp; Iconic Standalone Tests</h3>
+          <h3 id="archive-tests-title">WTC Finals &amp; Iconic Standalone Tests</h3>
         </div>
         <div id="archive-tests-grid" class="archive-grid archive-tests-grid"></div>
       </div>

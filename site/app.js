@@ -22,7 +22,7 @@
     testsCatalog: [],
     seriesCache: new Map(),
     testCache: new Map(),
-    testSet: 'classics', // the list in the match rail: 'classics' or a series id
+    testSet: 'classics', // the list in the match rail: 'classics', 'tier2', 'library' or a series id
 
     // Series Player
     curSeriesMeta: null,
@@ -244,10 +244,21 @@
   function findTest(id) {
     const own = state.testsCatalog.find((t) => t.id === id);
     if (own) return own;
+    // A Test of the local library (main/web/lab/library, not on the public site)
+    if (/^library\/[a-z0-9-]+$/.test(id || '')) return { id, file: `lab/${id}.json`, label: '', source: 'cricsheet', category: 'more-test' };
     const h = id && homeOf(id);
     return h && { id, file: `data/tests/${id}.json`, label: `${h.m.city} ${h.m.year}`, teams: h.s.teams, codes: h.s.codes, source: 'cricsheet', category: 'series-test' };
   }
-  const setHas = (set, id) => (set === 'classics' ? state.testsCatalog.some((t) => t.id === id) : homeOf(id) && homeOf(id).s.id === set);
+  // The matches of the catalogue that a list shows, or nothing when the list is a series
+  const ownTests = (set) => (set === 'classics' || set === 'tier2' ? state.testsCatalog.filter((t) => (t.tier === 2) === (set === 'tier2')) : null);
+  function setHas(set, id) {
+    if (set === 'library') return id.startsWith('library/');
+    const own = ownTests(set);
+    if (own) return own.some((t) => t.id === id);
+    const h = homeOf(id);
+    return Boolean(h) && h.s.id === set;
+  }
+  const setFor = (id) => ['library', 'classics', 'tier2'].find((q) => setHas(q, id)) || homeOf(id).s.id;
 
   // A step the browser's Back button can undo
   function step(hash) {
@@ -665,9 +676,11 @@
   function renderTestsPillRail() {
     const rail = $('#tests-pill-rail');
     rail.innerHTML = '';
-    $('#test-set').value = state.testSet;
-    if (state.testSet !== 'classics') {
-      const s = state.seriesCatalog.find((q) => q.id === state.testSet);
+    const sets = $('#test-set');
+    if (state.testSet === 'library' && !sets.querySelector('[value=library]')) sets.append(new Option('Local library', 'library'));
+    sets.value = state.testSet;
+    const own = ownTests(state.testSet);
+    if (!own) {
       const pill = (cat, name, sub, go, id) => {
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -683,11 +696,16 @@
         else btn.disabled = true;
         rail.append(btn);
       };
+      if (state.testSet === 'library') {
+        pill('Every other Test', '‹ Library list', 'Search and choose', () => window.location.assign('lab/library/index.html'));
+        return;
+      }
+      const s = state.seriesCatalog.find((q) => q.id === state.testSet);
       pill('All Tests together', '‹ Whole series', s.result, () => openSeries(s.id));
       s.matches.forEach((m, k) => pill(`${ORD[k]} Test · ${m.year}`, m.city, m.id ? m.res : 'Scorecard only, no film', m.id && (() => loadTest(m.id, false)), m.id));
       return;
     }
-    state.testsCatalog.forEach((tm) => {
+    own.forEach((tm) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'test-pill' + (state.curTestMeta && state.curTestMeta.id === tm.id ? ' is-active' : '');
@@ -716,16 +734,21 @@
   $('#test-set').addEventListener('change', (e) => {
     state.testSet = e.target.value;
     renderTestsPillRail();
-    const list = state.testSet === 'classics' ? state.testsCatalog : state.seriesCatalog.find((s) => s.id === state.testSet).matches;
+    if (state.testSet === 'library') return;
+    const list = ownTests(state.testSet) || state.seriesCatalog.find((s) => s.id === state.testSet).matches;
     loadTest(list.find((m) => m.id).id, false);
   });
   function fillTestSets() {
     const sel = $('#test-set');
-    sel.append(new Option('WTC finals and classics', 'classics'));
-    const g = document.createElement('optgroup');
-    g.label = 'A series';
-    state.seriesCatalog.forEach((s) => g.append(new Option(s.label, s.id)));
-    sel.append(g);
+    const group = (label, options) => {
+      const g = document.createElement('optgroup');
+      g.label = label;
+      g.append(...options);
+      sel.append(g);
+    };
+    group('Tier 1', [new Option('WTC finals and classics', 'classics')]);
+    if (ownTests('tier2').length) group('Tier 2', [new Option('Close finishes and tense draws', 'tier2')]);
+    group('Tier 1, a series', state.seriesCatalog.map((s) => new Option(s.label, s.id)));
   }
   $('#test-to-series').addEventListener('click', () => {
     const h = homeOf(state.curTestMeta.id);
@@ -890,7 +913,7 @@
   async function loadTest(id, openCardImmediately = false) {
     const meta = findTest(id);
     if (!meta) return;
-    if (!setHas(state.testSet, id)) state.testSet = setHas('classics', id) ? 'classics' : homeOf(id).s.id;
+    if (!setHas(state.testSet, id)) state.testSet = setFor(id);
     stopAudio();
     const req = ++state.testReq;
     state.curTestMeta = meta;
@@ -923,7 +946,8 @@
         state.testCache.set(id, data);
       }
       if (req !== state.testReq) return;
-      if (data.category === 'series-test') ['event', 'date', 'result', 'summary', 'categoryLabel', 'teams'].forEach((f) => { meta[f] = data[f]; });
+      if (id.startsWith('library/')) meta.label = data.label;
+      if (data.category === 'series-test' || id.startsWith('library/')) ['event', 'date', 'result', 'summary', 'categoryLabel', 'teams'].forEach((f) => { meta[f] = data[f]; });
       state.curTest = data;
       state.tKeyOn = false;
       state.pick = null;
@@ -1227,7 +1251,8 @@
     statsEl.innerHTML = '';
     [
       `${state.seriesCatalog.length} Iconic Series`,
-      `${state.testsCatalog.length} WTC & Classic Tests`,
+      `${ownTests('classics').length} WTC & Classic Tests`,
+      `${ownTests('tier2').length} Close Finishes`,
       `${new Set(state.seriesCatalog.flatMap((s) => s.matches.map((m) => m.id)).concat(state.testsCatalog.map((t) => t.id)).filter(Boolean)).size} Tests open on their own`,
       `${cricSeries + cricTests} Cricsheet${mixedSeries ? ` · ${mixedSeries} Mixed` : ''} · ${reconTotal} Reconstructed`
     ].forEach((txt) => {
@@ -1240,6 +1265,9 @@
     // Series Grid
     const sGrid = $('#archive-series-grid');
     sGrid.innerHTML = '';
+    const tier = $('#archive-tier').value; // the series are all Tier 1
+    $('#archive-series').hidden = tier === '2';
+    $('#archive-tests-title').textContent = { 1: 'WTC Finals & Iconic Standalone Tests', 2: 'Close Finishes & Tense Draws', all: 'Single Tests' }[tier];
     const filteredS = state.seriesCatalog.filter((s) => {
       if (!q) return true;
       const hay = [s.label, s.event, s.place, s.year, s.result, s.tagline, ...(s.teams || []), ...s.matches.map((m) => m.city), s.motif && s.motif.label].join(' ').toLowerCase();
@@ -1334,6 +1362,7 @@
     const tGrid = $('#archive-tests-grid');
     tGrid.innerHTML = '';
     const filteredT = state.testsCatalog.filter((tm) => {
+      if (tier !== 'all' && String(tm.tier) !== tier) return false;
       if (!q) return true;
       const hay = [tm.label, tm.event, tm.place, tm.year, tm.result, tm.summary, tm.categoryLabel, ...(tm.teams || [])].join(' ').toLowerCase();
       return hay.includes(q);
@@ -1397,6 +1426,7 @@
   }
 
   $('#archive-search').addEventListener('input', (e) => renderArchive(e.target.value));
+  $('#archive-tier').addEventListener('change', () => renderArchive($('#archive-search').value));
 
   // ==================== KEYBOARD SHORTCUTS ====================
 

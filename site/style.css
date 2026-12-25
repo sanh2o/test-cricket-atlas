@@ -762,6 +762,16 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
 .archive-section {
   margin-bottom: 24px;
 }
+.archive-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+}
+.archive-section[hidden] {
+  display: none;
+}
 .archive-section-head {
   display: flex;
   flex-wrap: wrap;

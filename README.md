@@ -7,8 +7,8 @@ An interactive, zero-dependency HTML5 Canvas atlas rendering **25 iconic Test cr
 ## What's inside
 
 - **25 Iconic Test Series (2001–2025):** Chronological animated Series Longhand generalized for 2, 3, 4, and 5-Test series, with team/decade/result filters, 25-node timeline rail, playback & seek controls, WebAudio sound toggle, and a subtle factual **Keen-Eye signature motif** rooted in real match events (with an optional spoiler spotlight reveal).
-- **From a series to one match and back:** tap a Test's heading, its line in the side panel or its chip in the Archive. 95 Tests play ball by ball, 87 of them from inside a series. Each has its own link, and the browser's Back button works. Rows there are innings, because Cricsheet does not record when a day ended.
-- **WTC Finals & Classic Standalone Tests (11 Tests):** a Pulse film, one beat per ball and one bar per over, that ends in a scorecard to explore. The three Tests with no ball-by-ball record stay in Longhand:
+- **From a series to one match and back:** tap a Test's heading, its line in the side panel or its chip in the Archive. 121 Tests play ball by ball, 87 of them from inside a series. Each has its own link, and the browser's Back button works. Rows there are innings, because Cricsheet does not record when a day ended.
+- **WTC Finals & Classic Standalone Tests (11 Tests, Tier 1):** a Pulse film, one beat per ball and one bar per over, that ends in a scorecard to explore. The three Tests with no ball-by-ball record stay in Longhand:
   - **WTC Finals (100% Cricsheet):** 2021 (IND vs NZ), 2023 (AUS vs IND), 2025 (SA vs AUS at Lord's)
   - **Both Tied Tests (dead-even 50/50 final bar):** Brisbane 1960 (AUS vs WI, 737–737) & Chennai 1986 (IND vs AUS, 744–744)
   - **6 Classic Tests:** Kolkata 2001, Edgbaston 2005, Durban 2019, Headingley 2019, Sydney 2021, Brisbane 2021
@@ -18,7 +18,8 @@ An interactive, zero-dependency HTML5 Canvas atlas rendering **25 iconic Test cr
 - **Special overs and outliers, louder as they get rarer:** 2 wickets in an over, 3 in an over, a named hat-trick, a bracket for collapses (6+ wickets for 20 runs or fewer), and *ALL OUT 36* written in the empty paper beside the line for totals of 80 or fewer.
 - **Run-rate wash:** a pale tide behind the handwriting, averaged over about 11 overs, that drains in a stall and swells under attack.
 - **Zoom:** buttons, `+` / `-`, double-click, pinch or Ctrl+wheel, redrawn sharp up to 8x. Tap an over for its bowler, ball age and run rate.
-- **Archive Matrix:** Compact scannable overview of all 25 series and 11 standalone Tests with scoreline chips, search, data provenance badges, and one-click jump to Film, Final Frame, or Test Card.
+- **Tier 2 (26 Tests):** close finishes and tense draws, chosen by one rule: won by 20 runs or fewer, by one or two wickets, or drawn with nine down or at most 12 runs short. Bowling styles come from the players' Wikipedia articles.
+- **Archive Matrix:** Compact scannable overview of all 25 series and 37 standalone Tests, with a tier filter, with scoreline chips, search, data provenance badges, and one-click jump to Film, Final Frame, or Test Card.
 
 ## Data provenance & verification
 
@@ -32,7 +33,7 @@ Every number can be checked against open data:
 
 - **Strict CSP (`script-src 'self'`):** Zero inline scripts, zero inline event handlers, zero external CDNs, zero trackers/analytics.
 - **Self-hosted typography:** SIL OFL `Anek Latin` (400–700) bundled locally in `site/fonts/`.
-- **Lightweight static delivery:** Split on-demand JSON payloads (`~36 KB` initial catalogs; `~11 MB` data in all, but only the series or match being watched is loaded, under 50 KB gzipped each).
+- **Lightweight static delivery:** Split on-demand JSON payloads (`~53 KB` initial catalogs; `~14 MB` data in all, but only the series or match being watched is loaded, under 50 KB gzipped each).
 
 ## Local preview
 
