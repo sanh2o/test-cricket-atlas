@@ -127,7 +127,7 @@
 
   /* Zoom: the canvas keeps its size and the picture is redrawn at the new scale, so small print
      becomes readable print. Buttons, + / - keys, double-click, pinch or Ctrl+wheel; drag to move. */
-  function makeZoom(canvas, prefix, getH, redraw, busy) {
+  function makeZoom(canvas, prefix, getH, redraw, busy, getRows) {
     const v = { s: 1, x: 0, y: 0 };
     const MAX = 8;
     const ptrs = new Map();
@@ -164,12 +164,20 @@
       v.y = ly - (fy * getH()) / v.s;
       settle();
     }
-    // Buttons and keys aim at the middle of what is on screen, or the left where innings begin
+    /* Buttons and keys keep to the left edge, where innings begin, until the reader moves away from it.
+       The first step takes the innings nearest the middle of the screen, close enough to read initials. */
     function step(f) {
       const r = canvas.getBoundingClientRect();
       const top = Math.max(r.top, 0);
       const bot = Math.min(r.bottom, window.innerHeight);
-      zoomAt(v.s * f, v.s === 1 ? r.left + r.width * 0.15 : r.left + r.width / 2, (top + bot) / 2);
+      const cx = v.x < 40 ? r.left : r.left + r.width / 2;
+      let cy = (top + bot) / 2;
+      if (v.s === 1 && f > 1) {
+        const rows = getRows().map((y) => r.top + (y / getH()) * r.height);
+        if (rows.length) cy = rows.reduce((a, b) => (Math.abs(b - cy) < Math.abs(a - cy) ? b : a));
+        f = C.clamp(1480 / r.width, f, 4);
+      }
+      zoomAt(v.s * f, cx, cy);
     }
     const reset = () => {
       v.s = 1;
@@ -216,8 +224,12 @@
       ptrs.set(e.pointerId, now);
       const r = canvas.getBoundingClientRect();
       v.x -= ((now[0] - was[0]) / r.width) * (C.PW / v.s);
-      v.y -= ((now[1] - was[1]) / r.height) * (getH() / v.s);
+      const perPx = getH() / v.s / r.height;
+      const want = v.y - (now[1] - was[1]) * perPx;
+      v.y = want;
       settle();
+      // At the top or bottom of the picture a finger goes on to scroll the page
+      if (e.pointerType === 'touch') window.scrollBy(0, (want - v.y) / perPx);
     });
     ['pointerup', 'pointercancel'].forEach((n) =>
       window.addEventListener(n, (e) => {
@@ -237,11 +249,28 @@
   const sZoom = makeZoom(sCanvas, 'series', () => (state.sKeyOn || !state.curSeries ? C.KEY_H : state.curSeries.CH), () => {
     state.sDirty = true;
     sTip.hidden = true;
-  }, () => false);
+  }, () => false, () => (state.sKeyOn || !state.curSeries ? [] : state.curSeries.tests.flatMap((q) => q.inn.map((i) => i.y))));
   const tZoom = makeZoom(tCanvas, 'test', () => (state.tKeyOn ? C.KEY_H : C.PH), () => {
     state.tDirty = true;
     tTip.hidden = true;
-  }, () => Boolean(state.tDrag));
+  }, () => Boolean(state.tDrag), () => {
+    const M = state.curTest;
+    if (!M || state.tKeyOn) return [];
+    const card = inTestCard();
+    return Array.from({ length: M.days.length }, (_, d) => (card ? M.C.y0 + d * M.C.rh + M.C.topOff : C.yF(M, d, M.hasWall ? C.ease((state.tTime - M.sq) / 1.1) : 0)));
+  });
+
+  // Beside the picture on a wide screen; under it, always in reach, on a phone or tablet
+  const oneColumn = window.matchMedia('(max-width: 1060px)');
+  function placePlayers() {
+    ['series', 'test'].forEach((p) => {
+      const box = $(`#${p}-player`);
+      if (oneColumn.matches) $(`#${p}-stage`).append(box);
+      else $(`#panel-${p === 'test' ? 'tests' : p} .transport-box`).prepend(box);
+    });
+  }
+  oneColumn.addEventListener('change', placePlayers);
+  placePlayers();
 
   function placeTip(tip, stage, r, x, y) {
     tip.hidden = false;
@@ -596,7 +625,8 @@
       setSeriesKey(false);
       return;
     }
-    if (!showSeriesTip(e)) sPP.click();
+    // Zoomed in, a tap that misses an over should not restart the film
+    if (!showSeriesTip(e) && sZoom.view.s === 1) sPP.click();
   });
 
   // Tap an over (or hover while paused): who bowled it, ball age, run rate
@@ -960,7 +990,7 @@
     }
 
     if (state.tTime > M.done) {
-      tPP.click();
+      if (tZoom.view.s === 1) tPP.click();
       return;
     }
 
@@ -980,7 +1010,7 @@
     });
     if (!hit) {
       tTip.hidden = true;
-      tPP.click();
+      if (tZoom.view.s === 1) tPP.click();
       return;
     }
     if (state.tPlay) setTestPlaying(false);

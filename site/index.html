@@ -102,19 +102,21 @@
             </div>
 
             <div class="transport-box">
-              <div class="transport-buttons">
-                <button id="series-pp" class="btn-primary" type="button">Pause</button>
-                <button id="series-restart" class="btn-outline" type="button">Restart</button>
-                <button id="series-final" class="btn-outline" type="button">Final Frame</button>
-              </div>
-              <div class="seek-row">
-                <input id="series-seek" type="range" min="0" max="10" step="0.01" value="0" aria-label="Series animation position">
+              <div id="series-player" class="player">
+                <div class="transport-buttons">
+                  <button id="series-pp" class="btn-primary" type="button">Pause</button>
+                  <button id="series-restart" class="btn-outline" type="button">Restart</button>
+                  <button id="series-final" class="btn-outline" type="button">Final Frame</button>
+                </div>
+                <div class="seek-row">
+                  <input id="series-seek" type="range" min="0" max="10" step="0.01" value="0" aria-label="Series animation position">
+                </div>
               </div>
               <div class="transport-secondary">
                 <button id="series-snd" class="btn-outline" type="button" aria-pressed="false">Sound Off</button>
                 <button id="series-key" class="btn-outline" type="button" aria-pressed="false">How to Read</button>
               </div>
-              <p class="shortcut-hint">Space: Play/Pause · ←/→: Prev/Next Series</p>
+              <p class="shortcut-hint kbd-hint">Space: Play/Pause · ←/→: Prev/Next Series</p>
             </div>
 
             <div id="series-tests-summary" class="mini-tests-list" aria-label="Test-by-Test summary"></div>
@@ -179,13 +181,15 @@
             </div>
 
             <div class="transport-box">
-              <div class="transport-buttons">
-                <button id="test-pp" class="btn-primary" type="button">Pause</button>
-                <button id="test-restart" class="btn-outline" type="button">Restart</button>
-                <button id="test-cardb" class="btn-outline" type="button">Card</button>
-              </div>
-              <div class="seek-row">
-                <input id="test-seek" type="range" min="0" max="10" step="0.01" value="0" aria-label="Test match animation position">
+              <div id="test-player" class="player">
+                <div class="transport-buttons">
+                  <button id="test-pp" class="btn-primary" type="button">Pause</button>
+                  <button id="test-restart" class="btn-outline" type="button">Restart</button>
+                  <button id="test-cardb" class="btn-outline" type="button">Card</button>
+                </div>
+                <div class="seek-row">
+                  <input id="test-seek" type="range" min="0" max="10" step="0.01" value="0" aria-label="Test match animation position">
+                </div>
               </div>
               <div class="transport-secondary">
                 <button id="test-snd" class="btn-outline" type="button" aria-pressed="false">Sound Off</button>
