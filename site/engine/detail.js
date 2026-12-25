@@ -41,6 +41,7 @@
     M.inn.forEach((_, n) => {
       let c = null;
       M.B.filter((b) => b.i === n + 1).forEach((b) => {
+        if (c && !(c.pair.includes(b.bat) && c.pair.includes(b.non))) c = null; // someone went off hurt
         if (!c) M.stands.push((c = { i: n + 1, sd: b.sd, x: b.x, w: b.W - b.k + 1, runs: 0, balls: 0, by: {}, pair: [b.bat, b.non] }));
         c.runs += b.r;
         c.balls += legal(b) ? 1 : 0;
@@ -117,10 +118,11 @@
         const a = stay[0];
         const z = stay[stay.length - 1];
         const gone = z.out === p;
+        const off = /^retired/.test(row[5] || '');
         const before = M.B[a.x - 1];
         const inAt = before && before.i === i ? `${before.R}/${before.W}` : 'the start';
         const dots = L.filter((b) => faced(b) && !b.rb).length;
-        h += `<section><h4>Batting, ${innName(M, i).toLowerCase()}</h4><p><b>${row[1]}${gone ? '' : '*'} off ${row[2]}</b>, ${E(how(M, i, p))}. ${row[3] ? plural(row[3], 'four') + ', ' : ''}${row[4] ? plural(row[4], 'six').replace('sixs', 'sixes') + ', ' : ''}${row[2] ? pc(dots / row[2]) : '0%'} dots.</p>${L.length ? strip('bat', i) : ''}<p>In at ${inAt}, ${gone ? 'out' : 'still there'} at ${at(z)}. ${E(team)} ${plural(z.R - a.R + a.r, 'run')} in that time. Win chance ${pc(chance(M, a.x, sd))} to ${pc(after(M, z.g, sd))}.</p>`;
+        h += `<section><h4>Batting, ${innName(M, i).toLowerCase()}</h4><p><b>${row[1]}${gone ? '' : '*'} off ${row[2]}</b>, ${E(how(M, i, p))}. ${row[3] ? plural(row[3], 'four') + ', ' : ''}${row[4] ? plural(row[4], 'six').replace('sixs', 'sixes') + ', ' : ''}${row[2] ? pc(dots / row[2]) : '0%'} dots.</p>${L.length ? strip('bat', i) : ''}<p>In at ${inAt}, ${gone ? 'out' : off ? 'went off' : 'still there'} at ${at(z)}. ${E(team)} ${plural(z.R - a.R + a.r, 'run')} in that time. Win chance ${pc(chance(M, a.x, sd))} to ${pc(after(M, z.g, sd))}.</p>`;
         const S = stands(M).filter((s) => s.i === i && s.pair.includes(p) && s.runs >= 10).sort((s, y) => y.runs - s.runs);
         if (S.length && !sel.v) h += `<ul class="rows">${S.slice(0, 4).map((s) => `<li><button type="button" data-a="${M.B[s.x].g}" data-z="${M.B[s.z].g}">${s.runs} with ${E(s.pair.find((k) => k !== p))}</button><span>${s.balls} balls</span></li>`).join('')}</ul>`;
         h += '</section>';
@@ -178,7 +180,7 @@
       h += [0, 1].map((s) => {
         const n0 = M.inn.findIndex((q) => q.sd === s);
         return `<h4>${E(M.teams[s])}</h4><div class="people">${M.bat[n0].map((q) => q[0]).map((p) => {
-          const sc = M.inn.map((q, i) => (q.sd === s ? M.bat[i].find((z) => z[0] === p && z[1] !== null) : null)).filter(Boolean).map((z) => z[1] + (z[5] ? '' : '*'));
+          const sc = M.inn.map((q, i) => (q.sd === s ? M.bat[i].find((z) => z[0] === p && z[1] !== null) : null)).filter(Boolean).map((z) => z[1] + (z[5] && !/^retired (hurt|not)/.test(z[5]) ? '' : '*'));
           const wk = sum(M.B, (b) => (b.bowl === p ? b.cred : 0));
           return `<button type="button" data-p="${E(p)}">${E(p)}<small>${[sc.join(' & '), wk ? wk + (wk === 1 ? ' wkt' : ' wkts') : ''].filter(Boolean).join(', ') || '-'}</small></button>`;
         }).join('')}</div>`;
@@ -194,13 +196,14 @@
     return h;
   }
 
-  const key = `<h3>How to read the pulse</h3><ul class="key">
+  const key = (M) => `<h3>How to read the pulse</h3><ul class="key">
     <li><b>The line at the top</b> beats once for every ball. The taller the beat, the more runs. A wicket drops below the line. Dot balls leave it flat.</li>
     <li><b>Each bar below</b> is one over, as on TV. The bright part is fours and sixes. A red dot is a wicket, a hollow red ring a dropped catch.</li>
+    <li><b>Each row</b> is ${M.inns ? 'an innings. The ball-by-ball record does not say when a day ended, so days are not marked' : 'a day'}.</li>
     <li><b>The two lanes under the bars</b> show who bowled from each end: <i class="sw is-seam"></i> seam, <i class="sw is-spin"></i> spin, <i class="sw is-other"></i> other. Initials mark each change.</li>
     <li><b>A solid red ball</b> is a new ball. A hollow one means the next was due.</li>
     <li><b>The column on the right</b> is each side's chance of winning, from the atlas model, with the draw in grey.</li>
-    <li><b>On the scorecard</b>, tap a player to follow them. Tap an over, or drag across a day, for that stretch.</li></ul>`;
+    <li><b>On the scorecard</b>, tap a player to follow them. Tap an over, or drag across ${M.inns ? 'an innings' : 'a day'}, for that stretch.</li></ul>`;
 
   function html(M, sel, tab) {
     if (!sel) return lists(M, tab || 'players');

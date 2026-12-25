@@ -13,7 +13,9 @@
   const RED = '#FF4D57';
   const RAIN = '#7FB4DC';
   const DRAW = '#6F7780';
-  const LIGHT = { Australia: '#F0B02E', India: '#5B9DFF', England: '#A9C3E8', 'South Africa': '#4FBE7F', 'Sri Lanka': '#6C9BF2', 'New Zealand': '#D3DAE2' };
+  const LIGHT = { Australia: '#F0B02E', India: '#5B9DFF', England: '#A9C3E8', 'South Africa': '#4FBE7F', 'Sri Lanka': '#6C9BF2', 'New Zealand': '#D3DAE2', 'West Indies': '#E8A0B8', Pakistan: '#5CC98B', Bangladesh: '#5CC98B' };
+  // England's pale blue sits too close to these two
+  const VERSUS = { India: '#E4EBF5', 'New Zealand': '#5E92E8' };
   const LANE = { seam: '#2FA7AE', spin: '#B07BDA', other: '#8C8779' };
   const SLOTS = 60; // balls across the monitor
   const MON = { x: 64, w: 920, y: 655, per: [4, 36, 64, 90, 128, 150, 176] };
@@ -33,7 +35,8 @@
     M.pulse = true;
     M.fmt = 'Test';
     M.events = M.events || [];
-    M.night = M.teams.map((n, s) => LIGHT[n] || mixC(M.col[s], '#FFFFFF', 0.5));
+    M.night = M.teams.map((n, s) => (n === 'England' && VERSUS[M.teams[1 - s]]) || LIGHT[n] || mixC(M.col[s], '#FFFFFF', 0.5));
+    M.inns = M.rows === 'innings'; // when the ends of the days are not known, a row is an innings
     M.span = Math.max(60, ...M.days.map((d) => d.overs + (d.rain ? d.rain[1] : 0)));
     M.pitch = Math.min(178, 750 / M.days.length);
     M.tw = 926 / M.span;
@@ -66,7 +69,7 @@
         const kind = out ? (o.k.find((z) => z[0] === out) || [])[2] : '';
         B.push({
           g, j, i: o.i, sd: o.sd, r: q[TOT], rb: q[BAT], k: q[WKT], ill: q[ILL], con: q[CON], bat: who(q[STR]), non: who(q[NON]), bowl: who(q[BWL]),
-          out, kind, cred: out && !['run out', 'retired hurt', 'retired out', 'obstructing the field'].includes(kind) ? 1 : 0,
+          out, kind, cred: out && !['run out', 'retired out', 'obstructing the field', 'timed out'].includes(kind) ? 1 : 0,
           R, W, t, sum, n: wk[o.i]++, of: M.balls[g].length, x: B.length
         });
         t += q[WKT] ? 0.75 : (q[BAT] === 6 ? 0.16 : q[BAT] === 4 ? 0.1 : q[TOT] ? 0.042 : 0.03) * late;
@@ -101,7 +104,7 @@
     });
     M.names = M.days.map((_, d) => {
       const rows = [0, 0, 0];
-      return M.overs.filter((o) => o.day === d + 1).flatMap((o) => o.k.map((k) => ({ o, s: `${k[0]} ${k[1]}`, x: 64 + o.x + M.tw / 2, t: M.B.find((b) => b.g === o.g && b.out === k[0]).t }))).map((q) => {
+      const placed = M.overs.filter((o) => o.day === d + 1).flatMap((o) => o.k.map((k) => ({ o, s: `${k[0]} ${k[1]}`, x: 64 + o.x + M.tw / 2, t: M.B.find((b) => b.g === o.g && b.out === k[0]).t }))).map((q) => {
         S.G.font = FT(17, 500);
         const w = S.G.measureText(q.s).width + 12;
         let x = clamp(q.x, 64 + w / 2, 990 - w / 2);
@@ -115,11 +118,19 @@
         if (next && x + w / 2 > 58 + next.x && x - w / 2 < 160 + next.x) x = 160 + next.x + w / 2;
         if (r === 2 && d + 1 < M.days.length && x - w / 2 < 122) x = 122 + w / 2;
         rows[r] = x + w / 2;
-        return { ...q, x, r };
+        return { ...q, x, r, w };
       });
+      // A line that runs past the edge is pushed back from the right
+      const edge = [996, 996, 996];
+      placed.slice().reverse().forEach((q) => {
+        q.x = Math.min(q.x, edge[q.r] - q.w / 2);
+        edge[q.r] = q.x - q.w / 2;
+      });
+      return placed;
     });
     const K = C.cardTest(M);
     const top = Math.max(...M.overs.map((o) => o.r));
+    K.top = top;
     K.rh = Math.min(166, 668 / M.days.length);
     K.stripScale = Math.min(1, K.rh / 134);
     K.topOff = Math.round(K.rh - 92 * K.stripScale);
@@ -204,7 +215,10 @@
         // Keep clear of the edge, and of another wicket that follows close behind
         const soon = al === 1 && B.slice(n - head + k + 1, Math.min(n, n - head + k + 13) + 1).some((z) => z.k);
         const right = soon || x > MON.x + MON.w - 210;
-        text(q.out, x + (right ? -13 : 13), y0 + 84, FT(27, 700), RED, right ? 'right' : 'left', al * clamp((t - q.t) / 0.15));
+        // Names that would share a place go down a step
+        let down = 0;
+        if (al === 1 && right) for (let j = Math.max(0, n - head + k - 12); j < n - head + k; j++) if (B[j].k && B[j].n >= page && B[j].i === q.i) down++;
+        text(q.out, x + (right ? -13 : 13), y0 + 84 + Math.min(3, down) * 27, FT(27, 700), RED, right ? 'right' : 'left', al * clamp((t - q.t) / 0.15));
       }
       G.restore();
     };
@@ -249,7 +263,7 @@
 
   function drawDays(t, n, ce) {
     const G = S.G;
-    const per = lerp((4.7 * M.pitch) / 150, M.C.per, ce);
+    const per = lerp(Math.min((4.7 * M.pitch) / 150, (M.pitch - 62) / M.C.top), M.C.per, ce);
     const F = focus();
     const w = ovW(ce);
     const cur = n < 0 ? 0 : M.B[n].g;
@@ -265,7 +279,7 @@
         const top = Math.max(0, ...L.filter((o) => ovX(o, ce) + w > x0 && ovX(o, ce) < x1).map((o) => o.r * per + (o.k.length ? 5 + 10.5 * o.k.length : 0)));
         return lerp(clamp(top + 9, 62, Math.max(62, M.pitch - 92)), clamp(top + 5, 27, Math.max(27, M.C.topOff - 8)), ce);
       };
-      text((d.label || `DAY ${k + 1}`).replace(' (RES)', ''), xa, y - lift(xa, xa + 130), FT(lerp(18, 14, ce), 700), on ? SOFT : mixC(NIGHT, INK, 0.3));
+      text(M.inns ? d.label.slice(0, 3) : (d.label || `DAY ${k + 1}`).replace(' (RES)', ''), xa, y - lift(xa, xa + 130), FT(lerp(18, 14, ce), 700), on ? SOFT : mixC(NIGHT, INK, 0.3));
       // Play lost: at the end of a day, or a gap inside it
       const wet = (x0, x1, why) => {
         for (let x = x0 + 8; x < x1 - 4; x += 13) line(x + 4, y - lerp(25, 17, ce), x, y - lerp(9, 5, ce), mixC(NIGHT, RAIN, 0.55), 1.6);
@@ -460,7 +474,7 @@
     G.font = FT(47, 700);
     const wide = G.measureText(words).width;
     fit(words, 60, 1732, FT(Math.max(31, Math.min(47, (47 * 990) / wide)), 700), INK, 'left', 990, clamp((cap ? t - cap.t : t) / 0.3));
-    fit('Above, a beat is a ball. Below, a bar is an over, bright where it was fours and sixes. Red is a wicket.', 60, 1796, FT(21, 500), SOFT, 'left', 990);
+    fit(`Above, a beat is a ball. Below, ${M.inns ? 'a row is an innings and ' : ''}a bar is an over, bright where it was fours and sixes. Red is a wicket.`, 60, 1796, FT(21, 500), SOFT, 'left', 990);
     G.restore();
   }
   const winCol = () => (M.winnerIdx >= 0 ? TEAM[M.winnerIdx] : INK);
@@ -572,7 +586,7 @@
     fit(CAP(M.result), 22, 1722, FT(26, 700), winCol(), 'left', 1036);
     fit((M.end && M.end[0]) || '', 22, 1756, FT(21, 600), INK, 'left', 1036);
     fit(`${M.sourceNote} Win odds are the atlas model. Bowling styles are a hand-made table.`, 22, 1790, FT(17.5, 500), SOFT, 'left', 1036);
-    fit('Tap a player to follow them through the match. Tap an over, or drag across a day, for that stretch.', 22, 1820, FT(17.5, 600), INK, 'left', 1036);
+    fit(`Tap a player to follow them through the match. Tap an over, or drag across ${M.inns ? 'an innings' : 'a day'}, for that stretch.`, 22, 1820, FT(17.5, 600), INK, 'left', 1036);
     G.restore();
   }
 

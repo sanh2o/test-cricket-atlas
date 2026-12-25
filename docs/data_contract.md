@@ -346,7 +346,7 @@ Built by `scripts/bowling_layer.py`, drawn by `web/engine/bowling.js`, recounted
 
 ## 7. Ball-by-ball layer for the Pulse (added 2026-12-25)
 
-Only in the 8 Tests with `"source": "cricsheet"`; drawn by `web/engine/pulse.js` and `web/engine/detail.js`. A Test without `balls` uses the Longhand film and the old card.
+In every Test with `"source": "cricsheet"`; drawn by `web/engine/pulse.js` and `web/engine/detail.js`. A Test without `balls` uses the Longhand film and the old card.
 
 - `people`: short names, indexed by `balls`.
 - `balls`: one row per delivery, `[total, bat, wickets, illegal, striker, nonStriker, bowler, out, conceded]`. `illegal` is `0` none, `1` wide, `2` no-ball; `out` is `-1` when nobody is out; `conceded` is what counts against the bowler.
@@ -355,3 +355,11 @@ Only in the 8 Tests with `"source": "cricsheet"`; drawn by `web/engine/pulse.js`
 - `check_data.py` recounts every ball against the scorecard and compares the score at each close of play (`CLOSES`).
 - Corrected on 2026-12-25: day breaks of Edgbaston 2005 (80/83/90/21 overs), Durban 2019 (76/82/70/58) and Headingley 2019 (53/85/91/54), and a rain break at the start of day 2 of the 2021 WTC Final that never happened.
 - The series film ends by turning letters into bars, one per over. In a reconstructed innings (`rec`) every bar has the innings average, because its runs per over are not known.
+
+## 8. The Tests inside the series (added 2026-12-25)
+
+- `series_catalog.json` has `matches` per series: `{id, city, year, res, w}` for each Test. `id` is a file in `data/tests/`, or `null` when only the scorecard survives. Five Tests use their standalone file (`edgbaston-2005`, `durban-2019`, `headingley-2019`, `sydney-2021`, `gabba-2021`), plus `kolkata-2001`; the other 87 are `<series id>-<number>`.
+- Those 87 have `"category": "series-test"` and `"rows": "innings"`: `days` holds one entry per innings, not per day. Cricsheet does not record when a day ended. Never guess day breaks; use `CLOSES` in `check_data.py` when they are known from a source.
+- Win odds are the same as in the series. `sydney-2021` keeps its own, and the series shows those.
+- `caps` are written by `auto_caps()` and every number in them is recounted by `check_captions()`.
+- Someone who retires hurt (Cricsheet: `retired hurt`, `retired not out`) is not a wicket and not credited to the bowler. `inn[].ret` counts those who never came back; with nine wickets down the side is all out and `W` is `10`. Fixed on 2026-12-25: Lord's 2015 (254/2, not 254/3), Adelaide 2024 (26/0, not 26/1), Adelaide 2020 (Cummins 4 for 21, not 5), and one wicket too many during Sydney 2009 and Brisbane 2024.

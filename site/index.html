@@ -30,9 +30,9 @@
         </div>
       </div>
       <nav class="main-tabs" role="tablist" aria-label="Atlas sections">
-        <button id="tab-btn-series" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="panel-series" type="button" data-tab="series">25 Iconic Series</button>
-        <button id="tab-btn-tests" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-tests" type="button" data-tab="tests">WTC &amp; Classic Tests</button>
-        <button id="tab-btn-archive" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-archive" type="button" data-tab="archive">Archive Matrix</button>
+        <button id="tab-btn-series" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="panel-series" type="button" data-tab="series">Series</button>
+        <button id="tab-btn-tests" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-tests" type="button" data-tab="tests">Single Matches</button>
+        <button id="tab-btn-archive" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-archive" type="button" data-tab="archive">Archive</button>
       </nav>
     </div>
   </header>
@@ -151,10 +151,13 @@
     <section id="panel-tests" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-tests" hidden>
       <div class="tests-selector-bar">
         <div class="tests-selector-head">
-          <span class="selector-label">Choose a Test Match</span>
-          <span class="selector-sub">Ball by ball as a pulse, then a scorecard to explore. The three older Tests stay in handwriting.</span>
+          <label class="field">
+            <span>Matches from</span>
+            <select id="test-set" aria-label="Choose which matches to list"></select>
+          </label>
+          <span class="selector-sub">Ball by ball as a pulse, then a scorecard to explore.</span>
         </div>
-        <div id="tests-pill-rail" class="tests-pill-rail" role="navigation" aria-label="Standalone Test matches"></div>
+        <div id="tests-pill-rail" class="tests-pill-rail" role="navigation" aria-label="Test matches"></div>
       </div>
 
       <div class="workspace-grid">
@@ -179,6 +182,7 @@
                 <span id="test-cat-badge" class="cat-badge"></span>
                 <span id="test-source-badge" class="source-badge"></span>
               </div>
+              <button id="test-to-series" class="btn-outline to-series" type="button" hidden></button>
               <h2 id="test-title">Select a Test</h2>
               <p id="test-subtitle" class="meta-sub"></p>
               <p id="test-summary" class="meta-tagline"></p>

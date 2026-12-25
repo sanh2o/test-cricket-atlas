@@ -1401,3 +1401,52 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
 }
 .is-night .sw.is-seam { background: #2FA7AE; }
 .is-night .sw.is-spin { background: #B07BDA; }
+
+/* From a series to one match, and back */
+button.mini-test-row {
+  width: 100%;
+  min-height: 38px;
+  font-family: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.mini-test-row:hover {
+  border-color: var(--ink);
+}
+#series-canvas.is-link {
+  cursor: pointer;
+}
+.to-series {
+  margin: 6px 0 8px;
+}
+.to-series[hidden] {
+  display: none;
+}
+.test-pill:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+button.res-chip {
+  height: 30px;
+  min-width: 42px;
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+@media (max-width: 1060px) {
+  button.res-chip {
+    height: 38px;
+    min-width: 48px;
+  }
+}
+button.res-chip:hover {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.tests-selector-head {
+  align-items: center;
+}
+#test-set {
+  max-width: 100%;
+}

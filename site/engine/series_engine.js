@@ -181,12 +181,13 @@
         const tossTxt = `${q.toss[0]} win toss, ${q.toss[1]}`;
         fit(tossTxt, 32 + wCity, q.y + 17, FT(17, 500), state.SOFT, 'left', Math.max(80, 412 - wCity));
       }
+      if (q.open) text('Open match ›', 1058, q.y + 17, FT(16.5, 700), state.INK, 'right');
       ctx.restore();
 
       // Match summary caption & right-hand cumulative scoreline
       const z = ease((t - q.t1) / 0.35);
       if (z > 0) {
-        fit(q.say || '', 458, q.y + 17, FT(20.5, 700), state.INK, 'left', 600, z);
+        fit(q.say || '', 458, q.y + 17, FT(20.5, 700), state.INK, 'left', q.open ? 490 : 600, z);
 
         const X = 1058;
         const midY = q.y + Math.min(q.h * 0.56, 148);

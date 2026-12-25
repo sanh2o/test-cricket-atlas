@@ -22,6 +22,7 @@
     testsCatalog: [],
     seriesCache: new Map(),
     testCache: new Map(),
+    testSet: 'classics', // the list in the match rail: 'classics' or a series id
 
     // Series Player
     curSeriesMeta: null,
@@ -221,8 +222,68 @@
   }
 
   document.querySelectorAll('.tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    btn.addEventListener('click', () => {
+      switchTab(btn.dataset.tab);
+      const at = { series: state.curSeriesMeta && '#series/' + state.curSeriesMeta.id, tests: state.curTestMeta && '#test/' + state.curTestMeta.id, archive: '#archive' }[btn.dataset.tab];
+      if (at) window.history.replaceState(null, '', at);
+    });
   });
+
+  // ==================== FROM A SERIES TO ONE MATCH, AND BACK ====================
+
+  const ORD = ['First', 'Second', 'Third', 'Fourth', 'Fifth'];
+
+  // The series a match belongs to, and which Test it is
+  function homeOf(id) {
+    for (const s of state.seriesCatalog) {
+      const k = (s.matches || []).findIndex((m) => m.id === id);
+      if (k >= 0) return { s, k, m: s.matches[k] };
+    }
+    return null;
+  }
+  function findTest(id) {
+    const own = state.testsCatalog.find((t) => t.id === id);
+    if (own) return own;
+    const h = id && homeOf(id);
+    return h && { id, file: `data/tests/${id}.json`, label: `${h.m.city} ${h.m.year}`, teams: h.s.teams, codes: h.s.codes, source: 'cricsheet', category: 'series-test' };
+  }
+  const setHas = (set, id) => (set === 'classics' ? state.testsCatalog.some((t) => t.id === id) : homeOf(id) && homeOf(id).s.id === set);
+
+  // A step the browser's Back button can undo
+  function step(hash) {
+    if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+    window.scrollTo(0, 0);
+  }
+  function openMatch(id, card = false) {
+    const h = homeOf(id);
+    if (h) state.testSet = h.s.id;
+    step('#test/' + id);
+    switchTab('tests', false);
+    return loadTest(id, card);
+  }
+  function openSeries(id) {
+    step('#series/' + id);
+    const same = state.curSeries && state.curSeriesMeta.id === id;
+    switchTab('series');
+    if (!same) loadSeries(id, true);
+  }
+  async function route() {
+    const hash = window.location.hash || '';
+    if (hash.startsWith('#test/')) {
+      const id = findTest(hash.slice(6)) ? hash.slice(6) : state.testsCatalog[0].id;
+      const same = state.curTest && state.curTestMeta.id === id;
+      switchTab('tests', false);
+      if (same) switchTab('tests');
+      else await loadTest(id);
+    } else if (hash === '#archive') switchTab('archive');
+    else {
+      const id = (state.seriesCatalog.find((s) => '#series/' + s.id === hash) || state.seriesCatalog[0]).id;
+      const same = state.curSeries && state.curSeriesMeta.id === id;
+      switchTab('series');
+      if (!same) await loadSeries(id, false);
+    }
+  }
+  window.addEventListener('popstate', route);
 
   // Provenance badge helper
   function setSourceBadge(el, source) {
@@ -357,14 +418,20 @@
     const listEl = $('#series-tests-summary');
     listEl.innerHTML = '';
     ((data && data.tests) || []).forEach((q, idx) => {
-      const row = document.createElement('div');
+      const open = q.open;
+      const row = document.createElement(open ? 'button' : 'div');
       row.className = 'mini-test-row';
+      if (open) {
+        row.type = 'button';
+        row.title = `Open the ${q.city} Test`;
+        row.addEventListener('click', () => openMatch(open));
+      } else row.title = 'Only the scorecard survives, so there is no ball-by-ball film';
       const left = document.createElement('span');
       left.className = 'mini-test-city';
       left.textContent = `${idx + 1}. ${q.city}`;
       const right = document.createElement('span');
       right.className = 'mini-test-res';
-      right.textContent = q.res || (q.w === -1 ? 'Drawn' : 'Tied');
+      right.textContent = (q.res || (q.w === -1 ? 'Drawn' : 'Tied')) + (open ? ' ›' : '');
       if (q.w === 0) right.style.color = data.txt[0];
       else if (q.w === 1) right.style.color = data.txt[1];
       else if (q.w === -2) right.style.color = C.RED;
@@ -415,6 +482,7 @@
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         data = await res.json();
         C.prepSeries(data);
+        data.tests.forEach((q, k) => { q.open = (meta.matches[k] || {}).id; });
         state.seriesCache.set(id, data);
       }
       if (req !== state.seriesReq) return;
@@ -438,7 +506,7 @@
       }
       sSeek.value = String(state.sTime);
       state.sDirty = true;
-      window.history.replaceState(null, '', '#series/' + id);
+      if (state.activeTab === 'series') window.history.replaceState(null, '', '#series/' + id);
     } catch (err) {
       $('#series-title').textContent = 'Unable to load series';
       $('#series-tagline').textContent = String(err.message || err);
@@ -530,9 +598,19 @@
       setSeriesKey(false);
       return;
     }
+    const head = headingAt(e);
+    if (head) return openMatch(head.open);
     // Zoomed in, a tap that misses an over should not restart the film
     if (!showSeriesTip(e) && sZoom.view.s === 1) sPP.click();
   });
+
+  // The heading of a Test in the series picture opens that match
+  function headingAt(e) {
+    const M = state.curSeries;
+    if (!M || state.sKeyOn) return null;
+    const [, y] = sZoom.toLogical(e.clientX, e.clientY);
+    return M.tests.find((q) => q.open && state.sTime > q.t && y > q.y - 14 && y < q.y + 32) || null;
+  }
 
   // Tap an over (or hover while paused): who bowled it, ball age, run rate
   function showSeriesTip(e) {
@@ -563,7 +641,9 @@
   }
 
   sCanvas.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse' && !e.buttons && !state.sPlay) showSeriesTip(e);
+    if (e.pointerType !== 'mouse' || e.buttons) return;
+    sCanvas.classList.toggle('is-link', Boolean(headingAt(e)));
+    if (!state.sPlay) showSeriesTip(e);
   });
   sCanvas.addEventListener('pointerleave', () => { sTip.hidden = true; });
 
@@ -585,6 +665,28 @@
   function renderTestsPillRail() {
     const rail = $('#tests-pill-rail');
     rail.innerHTML = '';
+    $('#test-set').value = state.testSet;
+    if (state.testSet !== 'classics') {
+      const s = state.seriesCatalog.find((q) => q.id === state.testSet);
+      const pill = (cat, name, sub, go, id) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'test-pill' + (id && state.curTestMeta && state.curTestMeta.id === id ? ' is-active' : '');
+        if (id) btn.dataset.id = id;
+        [['tp-cat', cat], ['tp-name', name], ['tp-teams', sub]].forEach(([c, x]) => {
+          const el = document.createElement('span');
+          el.className = c;
+          el.textContent = x;
+          btn.append(el);
+        });
+        if (go) btn.addEventListener('click', go);
+        else btn.disabled = true;
+        rail.append(btn);
+      };
+      pill('All Tests together', '‹ Whole series', s.result, () => openSeries(s.id));
+      s.matches.forEach((m, k) => pill(`${ORD[k]} Test · ${m.year}`, m.city, m.id ? m.res : 'Scorecard only, no film', m.id && (() => loadTest(m.id, false)), m.id));
+      return;
+    }
     state.testsCatalog.forEach((tm) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -611,13 +713,32 @@
     });
   }
 
+  $('#test-set').addEventListener('change', (e) => {
+    state.testSet = e.target.value;
+    renderTestsPillRail();
+    const list = state.testSet === 'classics' ? state.testsCatalog : state.seriesCatalog.find((s) => s.id === state.testSet).matches;
+    loadTest(list.find((m) => m.id).id, false);
+  });
+  function fillTestSets() {
+    const sel = $('#test-set');
+    sel.append(new Option('WTC finals and classics', 'classics'));
+    const g = document.createElement('optgroup');
+    g.label = 'A series';
+    state.seriesCatalog.forEach((s) => g.append(new Option(s.label, s.id)));
+    sel.append(g);
+  }
+  $('#test-to-series').addEventListener('click', () => {
+    const h = homeOf(state.curTestMeta.id);
+    if (h) openSeries(h.s.id);
+  });
+
   /* Pulse Tests: who or what is picked out, on the picture and in the panel */
   function setPick(pick, tab) {
     const M = state.curTest;
     if (tab) state.pickTab = tab;
     state.pick = pick;
     tTip.hidden = true;
-    tInspector.innerHTML = state.tKeyOn ? C.detail.key : C.detail.html(M, pick, state.pickTab);
+    tInspector.innerHTML = state.tKeyOn ? C.detail.key(M) : C.detail.html(M, pick, state.pickTab);
     if (pick && pick.p) C.detail.paint(tInspector, M, pick);
     $('#test-pick').hidden = !pick;
     if (pick && !oneColumn.matches) {
@@ -767,19 +888,24 @@
   }
 
   async function loadTest(id, openCardImmediately = false) {
-    const meta = state.testsCatalog.find((t) => t.id === id);
+    const meta = findTest(id);
     if (!meta) return;
+    if (!setHas(state.testSet, id)) state.testSet = setHas('classics', id) ? 'classics' : homeOf(id).s.id;
     stopAudio();
     const req = ++state.testReq;
     state.curTestMeta = meta;
     tLoading.hidden = false;
     tTip.hidden = true;
 
-    document.querySelectorAll('.test-pill').forEach((el) => {
-      const active = el.dataset.id === id;
-      el.classList.toggle('is-active', active);
-      if (active) el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-    });
+    renderTestsPillRail();
+    const pill = $('.test-pill.is-active');
+    if (pill) {
+      const rail = $('#tests-pill-rail');
+      rail.scrollTo({ left: pill.offsetLeft - rail.offsetLeft - (rail.clientWidth - pill.offsetWidth) / 2 });
+    }
+    const home = homeOf(id);
+    $('#test-to-series').hidden = !home;
+    if (home) $('#test-to-series').textContent = `‹ ${home.s.label}`;
 
     try {
       let data = state.testCache.get(id);
@@ -797,6 +923,7 @@
         state.testCache.set(id, data);
       }
       if (req !== state.testReq) return;
+      if (data.category === 'series-test') ['event', 'date', 'result', 'summary', 'categoryLabel', 'teams'].forEach((f) => { meta[f] = data[f]; });
       state.curTest = data;
       state.tKeyOn = false;
       state.pick = null;
@@ -830,7 +957,7 @@
       }
       tSeek.value = String(state.tTime);
       state.tDirty = true;
-      window.history.replaceState(null, '', '#test/' + id);
+      if (state.activeTab === 'tests') window.history.replaceState(null, '', '#test/' + id);
     } catch (err) {
       $('#test-title').textContent = 'Unable to load Test';
       $('#test-summary').textContent = String(err.message || err);
@@ -1101,6 +1228,7 @@
     [
       `${state.seriesCatalog.length} Iconic Series`,
       `${state.testsCatalog.length} WTC & Classic Tests`,
+      `${new Set(state.seriesCatalog.flatMap((s) => s.matches.map((m) => m.id)).concat(state.testsCatalog.map((t) => t.id)).filter(Boolean)).size} Tests open on their own`,
       `${cricSeries + cricTests} Cricsheet${mixedSeries ? ` · ${mixedSeries} Mixed` : ''} · ${reconTotal} Reconstructed`
     ].forEach((txt) => {
       const chip = document.createElement('span');
@@ -1114,7 +1242,7 @@
     sGrid.innerHTML = '';
     const filteredS = state.seriesCatalog.filter((s) => {
       if (!q) return true;
-      const hay = [s.label, s.event, s.place, s.year, s.result, s.tagline, ...(s.teams || []), s.motif && s.motif.label].join(' ').toLowerCase();
+      const hay = [s.label, s.event, s.place, s.year, s.result, s.tagline, ...(s.teams || []), ...s.matches.map((m) => m.city), s.motif && s.motif.label].join(' ').toLowerCase();
       return hay.includes(q);
     });
 
@@ -1148,8 +1276,15 @@
       chips.className = 'arch-chips';
       const c0 = (s.codes && s.codes[0]) || C.code(s.teams[0]);
       const c1 = (s.codes && s.codes[1]) || C.code(s.teams[1]);
-      (s.testResults || []).forEach((r) => {
-        const ch = document.createElement('span');
+      (s.testResults || []).forEach((r, k) => {
+        const m = s.matches[k];
+        const ch = document.createElement(m.id ? 'button' : 'span');
+        if (m.id) {
+          ch.type = 'button';
+          ch.title = `${m.city}: ${m.res}. Open this match`;
+          ch.setAttribute('aria-label', ch.title);
+          ch.addEventListener('click', () => openMatch(m.id));
+        }
         ch.className = 'res-chip' + (r === -1 ? ' is-draw' : r === -2 ? ' is-tie' : '');
         if (r === 0) {
           ch.textContent = c0;
@@ -1176,6 +1311,7 @@
       openBtn.className = 'btn-primary btn-sm';
       openBtn.textContent = 'Watch Series';
       openBtn.addEventListener('click', () => {
+        step('#series/' + s.id);
         switchTab('series');
         loadSeries(s.id, false);
       });
@@ -1184,6 +1320,7 @@
       finalBtn.className = 'btn-outline btn-sm';
       finalBtn.textContent = 'Final Frame';
       finalBtn.addEventListener('click', () => {
+        step('#series/' + s.id);
         switchTab('series');
         loadSeries(s.id, true);
       });
@@ -1239,6 +1376,7 @@
       filmBtn.className = 'btn-primary btn-sm';
       filmBtn.textContent = 'Watch Film';
       filmBtn.addEventListener('click', () => {
+        step('#test/' + tm.id);
         switchTab('tests', false);
         loadTest(tm.id, false);
       });
@@ -1247,6 +1385,7 @@
       cardBtn.className = 'btn-outline btn-sm';
       cardBtn.textContent = 'Open Card';
       cardBtn.addEventListener('click', () => {
+        step('#test/' + tm.id);
         switchTab('tests', false);
         loadTest(tm.id, true);
       });
@@ -1359,7 +1498,7 @@
       if (tHint) {
         const msg = isPulse()
           ? C.pulse.isCard(state.curTest, state.tTime)
-            ? 'Tap a player or an over, or drag across a day.'
+            ? `Tap a player or an over, or drag across ${state.curTest.inns ? 'an innings' : 'a day'}.`
             : 'Tap an over to see its balls, or Card for the scorecard.'
           : state.tKeyOn
           ? 'Tap canvas or click Close to return.'
@@ -1396,24 +1535,11 @@
 
       populateTeamFilter();
       renderTimelineRail();
+      fillTestSets();
       renderTestsPillRail();
       renderArchive();
 
-      // Handle initial deep-link hash if present
-      const hash = window.location.hash || '';
-      if (hash.startsWith('#test/')) {
-        const tid = hash.slice(6);
-        switchTab('tests', false);
-        await loadTest(tid || (state.testsCatalog[0] && state.testsCatalog[0].id), false);
-      } else if (hash === '#archive') {
-        switchTab('archive');
-      } else if (hash.startsWith('#series/')) {
-        const sid = hash.slice(8);
-        const match = state.seriesCatalog.find((s) => s.id === sid);
-        await loadSeries(match ? match.id : state.seriesCatalog[0].id, false);
-      } else if (state.seriesCatalog.length) {
-        await loadSeries(state.seriesCatalog[0].id, false);
-      }
+      await route();
 
       window.requestAnimationFrame(tick);
     } catch (err) {

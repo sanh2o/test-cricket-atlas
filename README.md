@@ -7,6 +7,7 @@ An interactive, zero-dependency HTML5 Canvas atlas rendering **25 iconic Test cr
 ## What's inside
 
 - **25 Iconic Test Series (2001–2025):** Chronological animated Series Longhand generalized for 2, 3, 4, and 5-Test series, with team/decade/result filters, 25-node timeline rail, playback & seek controls, WebAudio sound toggle, and a subtle factual **Keen-Eye signature motif** rooted in real match events (with an optional spoiler spotlight reveal).
+- **From a series to one match and back:** tap a Test's heading, its line in the side panel or its chip in the Archive. 95 Tests play ball by ball, 87 of them from inside a series. Each has its own link, and the browser's Back button works. Rows there are innings, because Cricsheet does not record when a day ended.
 - **WTC Finals & Classic Standalone Tests (11 Tests):** a Pulse film, one beat per ball and one bar per over, that ends in a scorecard to explore. The three Tests with no ball-by-ball record stay in Longhand:
   - **WTC Finals (100% Cricsheet):** 2021 (IND vs NZ), 2023 (AUS vs IND), 2025 (SA vs AUS at Lord's)
   - **Both Tied Tests (dead-even 50/50 final bar):** Brisbane 1960 (AUS vs WI, 737–737) & Chennai 1986 (IND vs AUS, 744–744)
@@ -23,7 +24,7 @@ An interactive, zero-dependency HTML5 Canvas atlas rendering **25 iconic Test cr
 
 Every number can be checked against open data:
 
-- **Cricsheet ball-by-ball (`cricsheet`):** 23 full series (92 Tests) + 4 of 5 Tests in Ashes 2005 (`mixed`) + 8 standalone Tests (including all 3 WTC Finals) are parsed directly from official [Cricsheet](https://cricsheet.org/) Men's Test JSONs and verified with **156,188 automated recount assertions (0 discrepancies)** across runs, wickets, overs, bowlers, special overs, declarations, and match outcomes.
+- **Cricsheet ball-by-ball (`cricsheet`):** 23 full series (92 Tests) + 4 of 5 Tests in Ashes 2005 (`mixed`) + 8 standalone Tests (including all 3 WTC Finals) are parsed directly from official [Cricsheet](https://cricsheet.org/) Men's Test JSONs and verified with **426,950 automated recount assertions (0 discrepancies)** across runs, wickets, overs, bowlers, special overs, declarations, and match outcomes.
 - **Scorecard-reconstructed (`scorecard-reconstructed`):** Pre-Cricsheet landmarks (`bgt-2001`, `ashes-2005` Old Trafford, `kolkata-2001`, `tied-1960-brisbane`, `tied-1986-chennai`) match exact verified historical totals, wickets, overs, fall-of-wickets, and match outcomes, and are transparently badged in the UI and Archive Matrix. A scorecard does not say who bowled which over, so the bowling strip is left hatched there, except for documented overs such as Harbhajan Singh's hat-trick.
 - **Bowling styles** (seam / spin / other) are not in Cricsheet. They come from a hand-made table; *other* means a bowler of mixed or very occasional style.
 
@@ -31,7 +32,7 @@ Every number can be checked against open data:
 
 - **Strict CSP (`script-src 'self'`):** Zero inline scripts, zero inline event handlers, zero external CDNs, zero trackers/analytics.
 - **Self-hosted typography:** SIL OFL `Anek Latin` (400–700) bundled locally in `site/fonts/`.
-- **Lightweight static delivery:** Split on-demand JSON payloads (`~27 KB` initial catalogs; `~3 MB` data uncompressed, `~485 KB` gzipped).
+- **Lightweight static delivery:** Split on-demand JSON payloads (`~36 KB` initial catalogs; `~11 MB` data in all, but only the series or match being watched is loaded, under 50 KB gzipped each).
 
 ## Local preview
 
