@@ -43,6 +43,9 @@
     tSnd: false,
     tDrag: null,
     tHi: 0,
+    pick: null, // on a pulse Test: {p, v} or {a, z}
+    pickTab: 'players',
+    speed: 1,
     seriesReq: 0,
     testReq: 0,
 
@@ -85,9 +88,11 @@
 
   function syncAudio(M, enabled, playing, timeSec) {
     stopAudio();
+    if (M && M.pulse) return; // its sounds are made ball by ball, in tick()
     if (!enabled || !playing || !M || !state.ac) return;
-    if (!M._audioBuf) {
-      const s = C.synthAudio(M);
+    if (!M._audioBuf || M._audioSpeed !== state.speed) {
+      const s = C.synthAudio(M, undefined, state.speed);
+      M._audioSpeed = state.speed;
       M._audioBuf = state.ac.createBuffer(2, s.L.length, s.sr);
       M._audioBuf.copyToChannel(s.L, 0);
       M._audioBuf.copyToChannel(s.R, 1);
@@ -95,7 +100,7 @@
     const src = state.ac.createBufferSource();
     src.buffer = M._audioBuf;
     src.connect(state.ac.destination);
-    src.start(0, Math.max(0, Math.min(timeSec, M._audioBuf.duration - 0.05)));
+    src.start(0, Math.max(0, Math.min(timeSec / state.speed, M._audioBuf.duration - 0.05)));
     state.src = src;
   }
 
@@ -125,140 +130,26 @@
     canvas.style.height = cssH + 'px';
   }
 
-  /* Zoom: the canvas keeps its size and the picture is redrawn at the new scale, so small print
-     becomes readable print. Buttons, + / - keys, double-click, pinch or Ctrl+wheel; drag to move. */
-  function makeZoom(canvas, prefix, getH, redraw, busy, getRows) {
-    const v = { s: 1, x: 0, y: 0 };
-    const MAX = 8;
-    const ptrs = new Map();
-    let moved = false;
-    let last = null;
-    const label = $(`#${prefix}-zoom-reset`);
-    const hint = $(`#${prefix}-zoom-hint`);
-
-    function settle() {
-      const H = getH();
-      v.x = C.clamp(v.x, 0, C.PW - C.PW / v.s);
-      v.y = C.clamp(v.y, 0, H - H / v.s);
-      canvas.classList.toggle('is-zoomed', v.s > 1);
-      label.textContent = (v.s < 10 && v.s % 1 ? v.s.toFixed(1) : Math.round(v.s)) + '×';
-      hint.textContent = v.s > 1 ? 'Drag to move around' : 'Zoom in to read the bowlers';
-      redraw();
-    }
-    // Fraction of the canvas under a screen point
-    const frac = (cx, cy) => {
-      const r = canvas.getBoundingClientRect();
-      return [(cx - r.left) / r.width, (cy - r.top) / r.height, r];
-    };
-    const toLogical = (cx, cy) => {
-      const [fx, fy, r] = frac(cx, cy);
-      return [v.x + (fx * C.PW) / v.s, v.y + (fy * getH()) / v.s, r];
-    };
-    const toScreen = (x, y, r) => [((x - v.x) * v.s * r.width) / C.PW, ((y - v.y) * v.s * r.height) / getH()];
-    function zoomAt(s, cx, cy) {
-      const [fx, fy] = frac(cx, cy);
-      const [lx, ly] = toLogical(cx, cy);
-      v.s = C.clamp(s, 1, MAX);
-      if (v.s < 1.02) v.s = 1;
-      v.x = lx - (fx * C.PW) / v.s;
-      v.y = ly - (fy * getH()) / v.s;
-      settle();
-    }
-    /* Buttons and keys keep to the left edge, where innings begin, until the reader moves away from it.
-       The first step takes the innings nearest the middle of the screen, close enough to read initials. */
-    function step(f) {
-      const r = canvas.getBoundingClientRect();
-      const top = Math.max(r.top, 0);
-      const bot = Math.min(r.bottom, window.innerHeight);
-      const cx = v.x < 40 ? r.left : r.left + r.width / 2;
-      let cy = (top + bot) / 2;
-      if (v.s === 1 && f > 1) {
-        const rows = getRows().map((y) => r.top + (y / getH()) * r.height);
-        if (rows.length) cy = rows.reduce((a, b) => (Math.abs(b - cy) < Math.abs(a - cy) ? b : a));
-        f = C.clamp(1480 / r.width, f, 4);
-      }
-      zoomAt(v.s * f, cx, cy);
-    }
-    const reset = () => {
-      v.s = 1;
-      v.x = v.y = 0;
-      settle();
-    };
-
-    $(`#${prefix}-zoom-in`).addEventListener('click', () => step(1.6));
-    $(`#${prefix}-zoom-out`).addEventListener('click', () => step(1 / 1.6));
-    label.addEventListener('click', reset);
-    canvas.addEventListener('dblclick', (e) => zoomAt(v.s > 1 ? 1 : 3, e.clientX, e.clientY));
-    canvas.addEventListener('wheel', (e) => {
-      if (!e.ctrlKey && !e.metaKey) return;
-      e.preventDefault();
-      zoomAt(v.s * Math.exp(-e.deltaY * 0.006), e.clientX, e.clientY);
-    }, { passive: false });
-    // Two fingers on the canvas zoom the picture, not the page
-    canvas.addEventListener('touchstart', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
-    canvas.addEventListener('touchmove', (e) => { if (e.touches.length > 1 || v.s > 1) e.preventDefault(); }, { passive: false });
-
-    canvas.addEventListener('pointerdown', (e) => {
-      if (!ptrs.size) moved = false;
-      ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-      last = null;
-    });
-    window.addEventListener('pointermove', (e) => {
-      if (!ptrs.has(e.pointerId)) return;
-      const was = ptrs.get(e.pointerId);
-      const now = [e.clientX, e.clientY];
-      if (ptrs.size >= 2) {
-        ptrs.set(e.pointerId, now);
-        const [a, b] = [...ptrs.values()];
-        const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-        const mx = (a[0] + b[0]) / 2;
-        const my = (a[1] + b[1]) / 2;
-        if (last) zoomAt((v.s * d) / Math.max(1, last), mx, my);
-        last = d;
-        moved = true;
-        return;
-      }
-      if (v.s === 1 || busy()) return;
-      if (!moved && Math.hypot(now[0] - was[0], now[1] - was[1]) < 5) return;
-      moved = true;
-      ptrs.set(e.pointerId, now);
-      const r = canvas.getBoundingClientRect();
-      v.x -= ((now[0] - was[0]) / r.width) * (C.PW / v.s);
-      const perPx = getH() / v.s / r.height;
-      const want = v.y - (now[1] - was[1]) * perPx;
-      v.y = want;
-      settle();
-      // At the top or bottom of the picture a finger goes on to scroll the page
-      if (e.pointerType === 'touch') window.scrollBy(0, (want - v.y) / perPx);
-    });
-    ['pointerup', 'pointercancel'].forEach((n) =>
-      window.addEventListener(n, (e) => {
-        ptrs.delete(e.pointerId);
-        last = null;
-      })
-    );
-    // A drag or pinch ends in a click event: swallow it so it does not also pause or select
-    canvas.addEventListener('click', (e) => {
-      if (moved) e.stopImmediatePropagation();
-      moved = false;
-    }, true);
-
-    return { view: v, reset, step, toLogical, toScreen };
-  }
-
-  const sZoom = makeZoom(sCanvas, 'series', () => (state.sKeyOn || !state.curSeries ? C.KEY_H : state.curSeries.CH), () => {
+  const sZoom = C.makeZoom(sCanvas, 'series', () => (state.sKeyOn || !state.curSeries ? C.KEY_H : state.curSeries.CH), () => {
     state.sDirty = true;
     sTip.hidden = true;
   }, () => false, () => (state.sKeyOn || !state.curSeries ? [] : state.curSeries.tests.flatMap((q) => q.inn.map((i) => i.y))));
-  const tZoom = makeZoom(tCanvas, 'test', () => (state.tKeyOn ? C.KEY_H : C.PH), () => {
+  const testH = () => (isPulse() ? C.pulse.H : state.tKeyOn ? C.KEY_H : C.PH);
+  const tZoom = C.makeZoom(tCanvas, 'test', testH, () => {
     state.tDirty = true;
     tTip.hidden = true;
   }, () => Boolean(state.tDrag), () => {
     const M = state.curTest;
-    if (!M || state.tKeyOn) return [];
+    if (!M) return [];
+    if (M.pulse) return C.pulse.rows(M, state.tTime);
+    if (state.tKeyOn) return [];
     const card = inTestCard();
     return Array.from({ length: M.days.length }, (_, d) => (card ? M.C.y0 + d * M.C.rh + M.C.topOff : C.yF(M, d, M.hasWall ? C.ease((state.tTime - M.sq) / 1.1) : 0)));
   });
+
+  function isPulse() {
+    return Boolean(state.curTest && state.curTest.pulse);
+  }
 
   // Beside the picture on a wide screen; under it, always in reach, on a phone or tablet
   const oneColumn = window.matchMedia('(max-width: 1060px)');
@@ -323,7 +214,7 @@
       if (!state.curTest && state.testsCatalog.length) {
         loadTest(state.testsCatalog[0].id, false);
       } else if (state.curTest) {
-        fitCanvas(tCanvas, state.tKeyOn ? C.KEY_H : C.PH);
+        fitCanvas(tCanvas, testH());
         state.tDirty = true;
       }
     }
@@ -620,6 +511,20 @@
 
   sKeyBtn.addEventListener('click', () => setSeriesKey(!state.sKeyOn));
 
+  // Playback speed, shared by both players
+  const SPEEDS = [1, 2, 4, 0.5];
+  const speedBtns = [$('#series-speed'), $('#test-speed')];
+  speedBtns.forEach((btn) => btn.addEventListener('click', () => {
+    state.speed = SPEEDS[(SPEEDS.indexOf(state.speed) + 1) % SPEEDS.length];
+    const s = (state.speed === 0.5 ? '½' : state.speed) + '×';
+    speedBtns.forEach((q) => {
+      q.textContent = s;
+      q.setAttribute('aria-label', `Playback speed: ${s}. Tap to change`);
+    });
+    if (state.activeTab === 'tests') syncAudio(state.curTest, state.tSnd, state.tPlay && !state.tKeyOn, state.tTime);
+    else syncAudio(state.curSeries, state.sSnd, state.sPlay && !state.sKeyOn, state.sTime);
+  }));
+
   sCanvas.addEventListener('click', (e) => {
     if (state.sKeyOn) {
       setSeriesKey(false);
@@ -706,11 +611,55 @@
     });
   }
 
+  /* Pulse Tests: who or what is picked out, on the picture and in the panel */
+  function setPick(pick, tab) {
+    const M = state.curTest;
+    if (tab) state.pickTab = tab;
+    state.pick = pick;
+    tTip.hidden = true;
+    tInspector.innerHTML = state.tKeyOn ? C.detail.key : C.detail.html(M, pick, state.pickTab);
+    if (pick && pick.p) C.detail.paint(tInspector, M, pick);
+    $('#test-pick').hidden = !pick;
+    if (pick && !oneColumn.matches) {
+      const col = tInspector.closest('.inspector-column');
+      col.scrollTop = tInspector.offsetTop - 8;
+    }
+    if (pick) $('#test-pick-text').textContent = C.detail.short(M, pick);
+    state.tDirty = true;
+  }
+  function toTestCard() {
+    if (state.tPlay) setTestPlaying(false);
+    if (C.pulse.isCard(state.curTest, state.tTime)) return;
+    state.tTime = state.curTest.dur;
+    tSeek.value = String(state.tTime);
+    tPP.textContent = 'Again';
+  }
+  tInspector.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || !isPulse()) return;
+    const d = b.dataset;
+    if (d.tab) {
+      setPick(null, d.tab);
+      tInspector.querySelector(`[data-tab="${d.tab}"]`).focus({ preventScroll: true });
+      return;
+    }
+    if (d.clear !== undefined) return setPick(null);
+    toTestCard();
+    const was = state.pick || {};
+    if (d.p) setPick({ p: d.p });
+    else if (d.v) setPick({ p: was.p, v: was.v === d.v ? undefined : d.v });
+    else if (d.a) setPick({ a: +d.a, z: +d.z });
+    if (oneColumn.matches && tInspector.getBoundingClientRect().top < 0) tInspector.scrollIntoView({ block: 'start' });
+  });
+  $('#test-pick-clear').addEventListener('click', () => setPick(null));
+  $('#test-pick-more').addEventListener('click', () => tInspector.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+
   function inTestCard() {
     return !state.tKeyOn && !state.tPlay && state.curTest && state.tTime >= state.curTest.tourAt - 0.25;
   }
 
   function resetTestInspector() {
+    if (isPulse()) return setPick(null);
     C.SEL.a = C.SEL.z = C.SEL.p = null;
     tInspector.innerHTML =
       '<h3>Ask the Test Card</h3><p>Click <strong>Card</strong> (or wait for the film to fold), then tap any over, drag across a day for a bowling spell, or tap any batter or bowler name.</p>';
@@ -789,7 +738,7 @@
     state.tPlay = p;
     if (p) {
       tTip.hidden = true;
-      resetTestInspector();
+      if (!isPulse() || state.pick) resetTestInspector();
     }
     tPP.textContent = p ? 'Pause' : state.curTest && state.tTime >= state.curTest.dur - 0.05 ? 'Again' : 'Play';
     state.tDirty = true;
@@ -797,6 +746,15 @@
   }
 
   function setTestKey(v) {
+    if (isPulse()) {
+      if (state.tKeyOn === v) return;
+      state.tKeyOn = v;
+      tKeyBtn.textContent = v ? 'Close' : 'Key';
+      tKeyBtn.setAttribute('aria-pressed', v ? 'true' : 'false');
+      setPick(null);
+      if (v) tInspector.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
     state.tKeyOn = v;
     if (v) {
       setTestPlaying(false);
@@ -829,13 +787,22 @@
         const res = await fetch(meta.file);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         data = await res.json();
-        C.prepTest(data);
-        C.cardTest(data);
+        if (data.balls) {
+          C.state.G = tCtx;
+          C.pulse.prep(data);
+        } else {
+          C.prepTest(data);
+          C.cardTest(data);
+        }
         state.testCache.set(id, data);
       }
       if (req !== state.testReq) return;
       state.curTest = data;
       state.tKeyOn = false;
+      state.pick = null;
+      $('#test-pick').hidden = true;
+      $('#test-stage').classList.toggle('is-night', Boolean(data.pulse));
+      tInspector.classList.toggle('is-night', Boolean(data.pulse));
       tKeyBtn.textContent = 'Key';
       tKeyBtn.setAttribute('aria-pressed', 'false');
 
@@ -849,7 +816,7 @@
       $('#test-source-note').textContent = data.sourceNote || '';
 
       tSeek.max = String(data.dur);
-      fitCanvas(tCanvas, C.PH);
+      fitCanvas(tCanvas, testH());
       tZoom.reset();
       renderBowlers($('#test-bowlers'), data);
       resetTestInspector();
@@ -926,7 +893,26 @@
     return h && h[2];
   }
 
+  // The over nearest to x on the day where a drag began
+  function overAlong(x, y, day) {
+    const M = state.curTest;
+    let best = null;
+    M.overs.forEach((o) => {
+      if (day && o.day !== day) return;
+      const d = Math.abs(C.pulse.spot(M, state.tTime, o.g)[0] - x);
+      if (!best || d < best.d) best = { d, g: o.g };
+    });
+    return best.g;
+  }
+
   tCanvas.addEventListener('pointerdown', (e) => {
+    if (isPulse()) {
+      if (!e.isPrimary || state.tPlay || tZoom.view.s > 1 || !C.pulse.isCard(state.curTest, state.tTime)) return;
+      const [x, y] = testCanvasCoords(e);
+      const q = C.pulse.hit(state.curTest, state.tTime, x, y);
+      if (q && q.o !== undefined) state.tDrag = { o: q.o, day: state.curTest.overs[q.o].day, id: e.pointerId, x: e.clientX };
+      return;
+    }
     if (!inTestCard() || !e.isPrimary || !state.curTest) return;
     const [x, y] = testCanvasCoords(e);
     const K = state.curTest.C;
@@ -950,6 +936,14 @@
   tCanvas.addEventListener('pointermove', (e) => {
     if (!state.tDrag || e.pointerId !== state.tDrag.id) return;
     const [x, y] = testCanvasCoords(e);
+    if (isPulse()) {
+      if (!state.tDrag.moved && Math.abs(e.clientX - state.tDrag.x) < 6) return;
+      state.tDrag.moved = true;
+      const g = overAlong(x, y, state.tDrag.day);
+      const pick = { a: Math.min(g, state.tDrag.o), z: Math.max(g, state.tDrag.o) };
+      if (!state.pick || state.pick.a !== pick.a || state.pick.z !== pick.z) setPick(pick);
+      return;
+    }
     const o = testRowAt(y, true, x);
     if (o !== null && o !== C.SEL.z) {
       C.SEL.z = o;
@@ -960,7 +954,10 @@
 
   ['pointerup', 'pointercancel'].forEach((evName) => {
     tCanvas.addEventListener(evName, () => {
-      if (state.tDrag) {
+      if (state.tDrag && isPulse()) {
+        if (state.tDrag.moved) state.tHi = performance.now();
+        state.tDrag = null;
+      } else if (state.tDrag) {
         if (state.tDrag.was) resetTestInspector();
         state.tDrag = null;
         state.tHi = performance.now();
@@ -968,7 +965,33 @@
     });
   });
 
+  function pulseClick(e) {
+    const M = state.curTest;
+    if (performance.now() - state.tHi < 80) return;
+    const [x, y, r] = testCanvasCoords(e);
+    const card = C.pulse.isCard(M, state.tTime);
+    const q = C.pulse.hit(M, state.tTime, x, y);
+    if (!q) {
+      if (state.pick || !tTip.hidden) setPick(null);
+      else if (!card && tZoom.view.s === 1) tPP.click();
+      return;
+    }
+    if (state.tPlay) setTestPlaying(false);
+    if (state.tKeyOn) setTestKey(false);
+    const was = state.pick || {};
+    if (q.p) return setPick(was.p === q.p && !was.v ? null : { p: q.p });
+    if (card) return setPick(was.a === q.o && was.z === q.o ? null : { a: q.o, z: q.o });
+    // In the film an over answers on the spot
+    const E = C.escHtml;
+    const o = M.overs[q.o];
+    const L = M.B.filter((b) => b.g === q.o);
+    const style = (M.bowlers[1 - o.sd].find((w) => w[0] === o.w) || [])[2];
+    tTip.innerHTML = `<b>${L.map((b) => (b.k ? 'W' : b.r || '·')).join(' ')}</b>${o.k.length ? '<br>' + E(o.k.map((w) => `${w[0]} ${w[1]}`).join(', ')) + ' out' : ''}<br>${E(C.pulse.dayName(M, o.day))}, over ${o.o + 1}: ${E(o.w)} (${style})<br>${E(M.teams[o.sd])} ${o.R}/${o.W}<br>${E(M.teams[0])} ${Math.round(o.p[0] * 100)}%, draw ${Math.round(o.p[1] * 100)}%, ${E(M.teams[1])} ${Math.round(o.p[2] * 100)}%`;
+    placeTip(tTip, $('#test-stage'), r, ...tZoom.toScreen(...C.pulse.spot(M, state.tTime, q.o), r));
+  }
+
   tCanvas.addEventListener('click', (e) => {
+    if (isPulse()) return pulseClick(e);
     if (state.tKeyOn) {
       setTestKey(false);
       return;
@@ -1039,7 +1062,7 @@
 
   $('#test-cardb').addEventListener('click', () => {
     if (!state.curTest) return;
-    setTestKey(false);
+    if (state.tKeyOn) setTestKey(false);
     tTip.hidden = true;
     state.tTime = state.curTest.dur - 0.02;
     tSeek.value = String(state.tTime);
@@ -1293,7 +1316,8 @@
       fitCanvas(sCanvas, state.sKeyOn ? C.KEY_H : state.curSeries.CH);
       state.sDirty = true;
     } else if (state.activeTab === 'tests' && state.curTest) {
-      fitCanvas(tCanvas, state.tKeyOn ? C.KEY_H : C.PH);
+      fitCanvas(tCanvas, testH());
+      if (state.pick && state.pick.p) C.detail.paint(tInspector, state.curTest, state.pick);
       state.tDirty = true;
     }
   });
@@ -1306,7 +1330,7 @@
 
     if (state.activeTab === 'series' && state.curSeries) {
       if (state.sPlay && !state.sKeyOn) {
-        state.sTime += dt;
+        state.sTime += dt * state.speed;
         if (state.sTime >= state.curSeries.dur - 0.02) {
           state.sTime = state.curSeries.dur - 0.02;
           setSeriesPlaying(false);
@@ -1321,8 +1345,10 @@
         state.sDirty = false;
       }
     } else if (state.activeTab === 'tests' && state.curTest) {
-      if (state.tPlay && !state.tKeyOn) {
-        state.tTime += dt;
+      if (state.tPlay && (!state.tKeyOn || isPulse())) {
+        const t0 = state.tTime;
+        state.tTime += dt * state.speed;
+        if (isPulse() && state.tSnd && state.ac) C.pulse.listen(state.curTest, state.ac, t0, state.tTime);
         if (state.tTime >= state.curTest.dur - 0.02) {
           state.tTime = state.curTest.dur - 0.02;
           setTestPlaying(false);
@@ -1331,7 +1357,11 @@
         state.tDirty = true;
       }
       if (tHint) {
-        const msg = state.tKeyOn
+        const msg = isPulse()
+          ? C.pulse.isCard(state.curTest, state.tTime)
+            ? 'Tap a player or an over, or drag across a day.'
+            : 'Tap an over to see its balls, or Card for the scorecard.'
+          : state.tKeyOn
           ? 'Tap canvas or click Close to return.'
           : inTestCard()
           ? 'Card open: tap an over, drag for a spell, or tap any player name.'
@@ -1340,7 +1370,8 @@
       }
       if (state.tDirty) {
         C.state.view = tZoom.view;
-        if (state.tKeyOn) C.drawKey(tCtx);
+        if (isPulse()) C.pulse.draw(tCtx, state.curTest, state.tTime, state.pick);
+        else if (state.tKeyOn) C.drawKey(tCtx);
         else C.drawTest(tCtx, state.curTest, state.tTime);
         state.tDirty = false;
       }

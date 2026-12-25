@@ -213,7 +213,7 @@
     });
   }
 
-  function legend(x, y, size = 15.5) {
+  function legend(x, y, size = 15.5, wash = 1) {
     const { state, FT, text, box, disc, mixC } = window.TCA;
     const G = state.G;
     let X = x;
@@ -233,7 +233,7 @@
     disc(X + 4, y - size * 0.3, 3.2, state.BG, CHERRY, 1.4);
     X += 12;
     say('next one due   ');
-    say('Wash behind the letters: run rate.');
+    text('Wash behind the letters: run rate.', X, y, FT(size, 500), state.SOFT, 'left', wash);
   }
 
   /* Plain-text summary of one over, for the tap / hover note. */

@@ -194,13 +194,13 @@ Every series has `motif` with `{ type, testIdx, innIdx, overStart, overEnd, labe
 
 ## 4. `data/tests_catalog.json`
 
-Index of the 10 curated WTC Finals & Iconic Standalone Tests (including all 3 WTC Finals + both Tied Tests + 5 all-time classic Tests).
+Index of the 11 curated WTC Finals & Iconic Standalone Tests (including all 3 WTC Finals + both Tied Tests + 6 all-time classic Tests).
 
 ```json
 {
   "version": 1,
   "generatedAt": "2026-12-25",
-  "count": 10,
+  "count": 11,
   "tests": [
     {
       "id": "tied-1960-brisbane",
@@ -343,3 +343,15 @@ Built by `scripts/bowling_layer.py`, drawn by `web/engine/bowling.js`, recounted
   - `z` (optional): collapse `[firstOver, lastOver, wickets, runs]`, at least 6 wickets for at most 20 runs, counted from the fall of the first of them.
   - `rec: 1`: reconstructed innings. Its runs per over are synthetic, so the run-rate wash is drawn flat at the true innings average and only documented overs name a bowler. `bpo` = balls per over when not 6.
 - Never fill in a bowler for a reconstructed over by guesswork: until 2026-12-25 the build invented that order and credited Harbhajan's hat-trick over to Ganguly.
+
+## 7. Ball-by-ball layer for the Pulse (added 2026-12-25)
+
+Only in the 8 Tests with `"source": "cricsheet"`; drawn by `web/engine/pulse.js` and `web/engine/detail.js`. A Test without `balls` uses the Longhand film and the old card.
+
+- `people`: short names, indexed by `balls`.
+- `balls`: one row per delivery, `[total, bat, wickets, illegal, striker, nonStriker, bowler, out, conceded]`. `illegal` is `0` none, `1` wide, `2` no-ball; `out` is `-1` when nobody is out; `conceded` is what counts against the bowler.
+- `days[k].early`: `"RAIN"` or `"BAD LIGHT"`, play that ended early.
+- `gabba-2021` takes its win odds from `series/bgt-2020-21.json`.
+- `check_data.py` recounts every ball against the scorecard and compares the score at each close of play (`CLOSES`).
+- Corrected on 2026-12-25: day breaks of Edgbaston 2005 (80/83/90/21 overs), Durban 2019 (76/82/70/58) and Headingley 2019 (53/85/91/54), and a rain break at the start of day 2 of the 2021 WTC Final that never happened.
+- The series film ends by turning letters into bars, one per over. In a reconstructed innings (`rec`) every bar has the innings average, because its runs per over are not known.

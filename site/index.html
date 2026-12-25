@@ -9,9 +9,12 @@
   <script defer src="engine/core.js"></script>
   <script defer src="engine/bowling.js"></script>
   <script defer src="engine/motifs.js"></script>
+  <script defer src="engine/zoom.js"></script>
   <script defer src="engine/series_engine.js"></script>
   <script defer src="engine/test_engine.js"></script>
   <script defer src="engine/test_card.js"></script>
+  <script defer src="engine/pulse.js"></script>
+  <script defer src="engine/detail.js"></script>
   <script defer src="engine/sound.js"></script>
   <script defer src="engine/key.js"></script>
   <script defer src="app.js"></script>
@@ -23,7 +26,7 @@
         <a id="frontdoor-link" class="fd-link" href="/" hidden>← FrontDoor</a>
         <div class="brand-titles">
           <h1>Test Cricket Atlas</h1>
-          <p class="subtitle">25 Iconic Series (2001–2025), WTC Finals &amp; Classic Tests in Longhand</p>
+          <p class="subtitle">25 Iconic Series (2001–2025), WTC Finals &amp; Classic Tests</p>
         </div>
       </div>
       <nav class="main-tabs" role="tablist" aria-label="Atlas sections">
@@ -110,6 +113,7 @@
                 </div>
                 <div class="seek-row">
                   <input id="series-seek" type="range" min="0" max="10" step="0.01" value="0" aria-label="Series animation position">
+                  <button id="series-speed" class="btn-outline btn-sm" type="button" aria-label="Playback speed: 1×. Tap to change">1×</button>
                 </div>
               </div>
               <div class="transport-secondary">
@@ -148,7 +152,7 @@
       <div class="tests-selector-bar">
         <div class="tests-selector-head">
           <span class="selector-label">Choose a Test Match</span>
-          <span class="selector-sub">Full Longhand Film + Tappable Dense Test Card (incl. WTC Finals &amp; Both Tied Tests)</span>
+          <span class="selector-sub">Ball by ball as a pulse, then a scorecard to explore. The three older Tests stay in handwriting.</span>
         </div>
         <div id="tests-pill-rail" class="tests-pill-rail" role="navigation" aria-label="Standalone Test matches"></div>
       </div>
@@ -182,6 +186,11 @@
 
             <div class="transport-box">
               <div id="test-player" class="player">
+                <div id="test-pick" class="pick" hidden>
+                  <span id="test-pick-text"></span>
+                  <button id="test-pick-more" class="btn-outline btn-sm" type="button">Details</button>
+                  <button id="test-pick-clear" class="btn-outline btn-sm" type="button" aria-label="Clear selection">×</button>
+                </div>
                 <div class="transport-buttons">
                   <button id="test-pp" class="btn-primary" type="button">Pause</button>
                   <button id="test-restart" class="btn-outline" type="button">Restart</button>
@@ -189,6 +198,7 @@
                 </div>
                 <div class="seek-row">
                   <input id="test-seek" type="range" min="0" max="10" step="0.01" value="0" aria-label="Test match animation position">
+                  <button id="test-speed" class="btn-outline btn-sm" type="button" aria-label="Playback speed: 1×. Tap to change">1×</button>
                 </div>
               </div>
               <div class="transport-secondary">

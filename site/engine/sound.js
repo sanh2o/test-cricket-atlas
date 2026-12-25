@@ -53,9 +53,10 @@
     return E;
   }
 
-  function synthAudio(M, sr = 24000) {
+  // speed: same notes, closer together or further apart, never higher or lower
+  function synthAudio(M, sr = 24000, speed = 1) {
     const { ease, rnd } = window.TCA;
-    const N = Math.max(sr, Math.ceil((M.dur || 10) * sr));
+    const N = Math.max(sr, Math.ceil(((M.dur || 10) / speed) * sr));
     const L = new Float32Array(N);
     const R = new Float32Array(N);
     let sd = 7;
@@ -153,6 +154,8 @@
     const hz = (sc, d) => Sa * Math.pow(2, (sc[((d % 5) + 5) % 5] + 12 * Math.floor(d / 5)) / 12);
 
     buildSoundEvents(M).forEach((e) => {
+      e.t /= speed;
+      if (e.z !== undefined) e.z /= speed;
       const sc = e.ten ? TENSE : CALM;
       if (e.k === 'out') drum(e.t, e.g);
       else if (e.k === 'wood') wood(e.t, e.n, e.g, e.pan);
@@ -173,8 +176,8 @@
     const wake = M.wake || new Float32Array([0.3]);
     for (let i = 0; i < N; i++) {
       const t = i / sr;
-      const w = wake[Math.min(wake.length - 1, Math.floor(t * 30))];
-      const tg = (0.01 + 0.02 * w) * Math.min(1, t / 1.5) * Math.min(1, ((M.dur || 10) - t) / 1.5);
+      const w = wake[Math.min(wake.length - 1, Math.floor(t * speed * 30))];
+      const tg = (0.01 + 0.02 * w) * Math.min(1, t / 1.5) * Math.min(1, ((M.dur || 10) / speed - t) / 1.5);
       lv += (tg - lv) * 0.00006;
       let y = 0;
       for (let k = 0; k < 4; k++) {

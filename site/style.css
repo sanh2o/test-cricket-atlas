@@ -1098,3 +1098,306 @@ button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible
     display: none;
   }
 }
+
+/* Slider and playback speed on one line */
+.seek-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.seek-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+.seek-row button {
+  flex: 0 0 48px;
+  min-height: 34px;
+}
+@media (max-width: 1060px) {
+  .seek-row button {
+    min-height: 40px;
+  }
+}
+
+/* On a wide screen the side panel stays beside the picture */
+@media (min-width: 1061px) {
+  body {
+    overflow-x: clip;
+  }
+  .inspector-column {
+    max-height: calc(100vh - 92px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+/* A Test as a pulse: a night ground around the picture */
+.canvas-sheet.is-night {
+  --paper: #11161D;
+  --card: #11161D;
+  --ink: #F1EDE2;
+  --soft: #9AA3AB;
+  --line: #2C3540;
+  --line-strong: #46525F;
+  --desk: #1D252F;
+  border-color: #11161D;
+  color: var(--ink);
+}
+.canvas-sheet.is-night .zoom-hint {
+  color: var(--soft);
+}
+.canvas-sheet.is-night button {
+  color: var(--ink);
+}
+.canvas-sheet.is-night .btn-primary {
+  color: #11161D;
+}
+.canvas-sheet.is-night .btn-primary:hover {
+  background: #FFFFFF;
+}
+.canvas-sheet.is-night input[type="range"] {
+  accent-color: #F1EDE2;
+  color-scheme: dark;
+}
+.canvas-sheet.is-night .canvas-tip {
+  background: #F1EDE2;
+  color: #1B212A;
+}
+
+/* What is picked out, above the play controls on a phone */
+.pick {
+  display: none;
+}
+@media (max-width: 1060px) {
+  .pick:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pick span {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .pick button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+
+/* Detail panel */
+.inspector-card.is-night {
+  background: #11161D;
+  color: #F1EDE2;
+  font-size: 14px;
+  scroll-margin-top: 10px;
+}
+.inspector-card.is-night h3 {
+  font-size: 18px;
+}
+.inspector-card.is-night h4 {
+  margin: 14px 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.inspector-card.is-night .lead {
+  font-size: 15px;
+}
+.inspector-card.is-night button {
+  font: inherit;
+  color: #F1EDE2;
+  cursor: pointer;
+}
+.is-night .tabs,
+.is-night .people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.is-night .tabs {
+  margin-bottom: 8px;
+}
+.is-night .tabs button,
+.is-night .people button,
+.is-night .versus button {
+  min-height: 36px;
+  padding: 4px 9px;
+  border: 1px solid #46525F;
+  border-radius: 7px;
+  background: transparent;
+  font-weight: 600;
+  text-align: left;
+}
+.is-night .tabs button[aria-pressed="true"] {
+  background: #F1EDE2;
+  color: #11161D;
+}
+.is-night .people small {
+  display: block;
+  color: #9AA3AB;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.is-night .tabs button:hover,
+.is-night .people button:hover,
+.is-night .versus button:hover {
+  border-color: #F1EDE2;
+}
+.is-night canvas.strip {
+  display: block;
+  width: 100%;
+  height: 70px;
+  margin: 4px 0;
+}
+.is-night ul.rows {
+  list-style: none;
+  margin: 2px 0 6px;
+  padding: 0;
+}
+.is-night ul.rows li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #232C36;
+}
+.is-night ul.rows li > span {
+  color: #B4BBC1;
+  font-size: 13px;
+  text-align: right;
+}
+.is-night ul.rows button,
+.is-night .duels button {
+  min-height: 32px;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: #46525F;
+  text-underline-offset: 3px;
+}
+.is-night ul.rows button:hover,
+.is-night .duels button:hover {
+  text-decoration-color: #F1EDE2;
+}
+.is-night .stands li {
+  align-items: center;
+}
+.is-night .stands button {
+  flex: 1;
+  text-decoration: none;
+}
+.is-night .stands small {
+  display: inline-block;
+  width: 30px;
+  color: #9AA3AB;
+}
+.is-night .stands li > span {
+  flex: 0 0 82px;
+}
+.is-night .stands i,
+.is-night .duels i {
+  display: block;
+  height: 3px;
+  width: var(--w);
+  min-width: 2px;
+  background: var(--c, #6F7780);
+}
+.is-night .duels {
+  width: 100%;
+  margin-top: 14px;
+  border-collapse: collapse;
+}
+.is-night .duels caption {
+  padding-bottom: 4px;
+  font-weight: 700;
+  text-align: left;
+}
+.is-night .duels th,
+.is-night .duels td {
+  padding: 0 0 2px;
+  border-bottom: 1px solid #232C36;
+  font-weight: 500;
+  text-align: right;
+}
+.is-night .duels thead th {
+  color: #9AA3AB;
+  font-size: 12.5px;
+}
+.is-night .duels th:first-child {
+  width: 52%;
+  text-align: left;
+}
+.is-night .duels .is-on th,
+.is-night .duels .is-on td {
+  background: #26313D;
+}
+.is-night .versus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0;
+}
+.is-night ol.overs {
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+}
+.is-night ol.overs li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.is-night ol.overs span {
+  flex: 0 0 86px;
+}
+.is-night ol.overs b {
+  min-width: 26px;
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: #26313D;
+  text-align: center;
+}
+.is-night ol.overs b.is-four {
+  background: #F1EDE2;
+  color: #11161D;
+}
+.is-night ol.overs b.is-out {
+  background: #C8202F;
+}
+.is-night ol.overs sup {
+  font-size: 9px;
+}
+.is-night .two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.is-night .odds {
+  display: flex;
+  height: 12px;
+  margin-bottom: 4px;
+}
+.is-night .odds i {
+  display: block;
+}
+.is-night ul.key {
+  margin: 0;
+  padding-left: 18px;
+}
+.is-night ul.key li {
+  margin-bottom: 7px;
+}
+.is-night .sw {
+  display: inline-block;
+  width: 14px;
+  height: 9px;
+  background: #8C8779;
+}
+.is-night .sw.is-seam { background: #2FA7AE; }
+.is-night .sw.is-spin { background: #B07BDA; }

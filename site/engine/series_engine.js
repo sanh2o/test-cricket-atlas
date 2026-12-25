@@ -75,7 +75,8 @@
     M.done = t;
     M.cardAt = t;
     M.tourAt = t + 1.1;
-    M.dur = t + 2.8;
+    M.barsAt = t + 2.6; // the handwriting is read first, then turns into bars
+    M.dur = M.barsAt + 2.4;
     M.caps = [];
     M.board = [];
     const N = Math.ceil(M.dur * 30) + 2;
@@ -132,6 +133,10 @@
     }
 
     const TC = [M.col[0], DRAW_GREY, M.col[1]];
+    // Handwriting to bars, over by over from the left
+    const turn = (k) => ease((t - M.barsAt - (k * M.tw) / 764) / 0.9);
+    const turned = ease((t - M.barsAt) / 1.9);
+    const PER = 2.1;
     const c0 = (M.codes && M.codes[0]) || code(M.teams[0]);
     const c1 = (M.codes && M.codes[1]) || code(M.teams[1]);
     const nTests = (M.tests || []).length;
@@ -151,10 +156,15 @@
       FT(19.5, 500),
       state.SOFT,
       'left',
-      1036
+      1036,
+      1 - ease(turned * 2)
     );
+    const flat = M.tests.flatMap((q) => q.inn || []).filter((i) => i.rec).length;
+    const all = flat === M.tests.flatMap((q) => q.inn || []).length;
+    const bar = all ? 'A bar is an over, at the innings average: only the scorecard survives.' : `A bar is an over, darker where it was fours and sixes${flat ? '; level pale bars are an innings average' : ''}.`;
+    fit(`A line is an innings. ${bar} The strip under it is who was ahead: ${M.teams[0]}, draw, ${M.teams[1]}.`, 22, 142, FT(19.5, 500), state.SOFT, 'left', 1036, ease(turned * 2 - 1));
 
-    bowl.legend(22, 168);
+    bowl.legend(22, 168, 15.5, 1 - turned);
     const labels = []; // drawn last, so the next innings never covers them
 
     // Tests
@@ -219,7 +229,7 @@
         const bx = (k) => M.sx + k * M.tw;
         const by = i.y + 17.5;
         const bBot = by + bowl.lanesH();
-        bowl.drawTide(i.B, bx, i.y - 2, u, 4.3);
+        bowl.drawTide(i.B, bx, i.y - 2, u, 4.3, 1 - turned);
         bowl.drawColumns(i.B, bx, i.y - 28, bBot, u);
 
         ctx.lineCap = 'round';
@@ -233,7 +243,22 @@
           const sorted = [p[0], p[1], p[2]].sort((a1, b1) => b1 - a1);
           ctx.strokeStyle = j === 1 ? '#4A4A54' : mixC('#4A4A54', M.col[j ? 1 : 0], clamp((m - sorted[1]) / 0.14));
           ctx.lineWidth = 2.4;
-          overPath(o, x, i.y - 2, 1, M.kyLoop || 0.68, clamp(u - k));
+          const v = turn(k);
+          if (v < 1) {
+            ctx.save();
+            ctx.globalAlpha *= 1 - v;
+            overPath(o, x, i.y - 2, 1, (M.kyLoop || 0.68) * (1 - 0.85 * v), clamp(u - k));
+            ctx.restore();
+          }
+          if (v > 0) {
+            // Where only the scorecard survives, every over gets the innings average, pale
+            const r = i.rec ? (i.R / L) : o.r;
+            const w = Math.max(1, M.tw - 1);
+            const h = Math.min(21, r) * PER * v;
+            const big = i.rec ? 0 : Math.min(o.r, (o.f || 0) * 4 + (o.s || 0) * 6) * PER * v;
+            box(x + 0.5, i.y - 1 - h, w, h, mixC(state.BG, M.col[i.sd], i.rec ? 0.28 : 0.5));
+            if (big) box(x + 0.5, i.y - 1 - Math.min(h, big), w, Math.min(h, big), M.col[i.sd]);
+          }
           let yy = i.y + 4;
           p.forEach((v, cIdx) => {
             if (v > 0.001) box(x, yy, M.tw + 0.4, v * 8.6 + 0.3, TC[cIdx]);
@@ -245,7 +270,8 @@
         overs.forEach((o, k) => {
           if (k + 0.6 > u || !o.k) return;
           for (let e = 0; e < o.k; e++) {
-            disc(M.sx + (k + 0.5) * M.tw, i.y - 3 - e * 8.5, 4.1, RED);
+            const h = Math.min(21, i.rec ? i.R / L : o.r) * PER * turn(k);
+            disc(M.sx + (k + 0.5) * M.tw, i.y - 3 - e * 8.5 - (h ? h + 3 * turn(k) : 0), lerp(4.1, 3.4, turn(k)), RED);
           }
         });
 
