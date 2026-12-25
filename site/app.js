@@ -1,0 +1,1169 @@
+/* Test Cricket Atlas — Application Controller (Strict CSP, Zero Inline Handlers) */
+(() => {
+  'use strict';
+
+  const C = window.TCA;
+  const $ = (s) => document.querySelector(s);
+
+  // Conditional ← FrontDoor link ONLY on Tailnet or localhost (hidden on public GitHub Pages)
+  const fdLink = $('#frontdoor-link');
+  if (fdLink) {
+    const h = window.location.hostname;
+    if (h.startsWith('100.') || h === 'localhost' || h === '127.0.0.1') {
+      fdLink.hidden = false;
+    }
+  }
+
+  // App State
+  const state = {
+    activeTab: 'series',
+    seriesCatalog: [],
+    filteredSeries: [],
+    testsCatalog: [],
+    seriesCache: new Map(),
+    testCache: new Map(),
+
+    // Series Player
+    curSeriesMeta: null,
+    curSeries: null,
+    sTime: 0,
+    sPlay: true,
+    sDirty: true,
+    sKeyOn: false,
+    sRevealMotif: false,
+    sSnd: false,
+
+    // Test Player
+    curTestMeta: null,
+    curTest: null,
+    tTime: 0,
+    tPlay: true,
+    tDirty: true,
+    tKeyOn: false,
+    tSnd: false,
+    tDrag: null,
+    tHi: 0,
+
+    // Shared AudioContext
+    ac: null,
+    src: null,
+    lastFrame: 0
+  };
+
+  // DOM References
+  const sCanvas = $('#series-canvas');
+  const sCtx = sCanvas.getContext('2d');
+  const sSeek = $('#series-seek');
+  const sPP = $('#series-pp');
+  const sSndBtn = $('#series-snd');
+  const sKeyBtn = $('#series-key');
+  const sLoading = $('#series-loading');
+
+  const tCanvas = $('#test-canvas');
+  const tCtx = tCanvas.getContext('2d');
+  const tSeek = $('#test-seek');
+  const tPP = $('#test-pp');
+  const tSndBtn = $('#test-snd');
+  const tKeyBtn = $('#test-keyb');
+  const tTip = $('#test-tip');
+  const tInspector = $('#test-inspector');
+  const tHint = $('#test-hint');
+  const tLoading = $('#test-loading');
+
+  // Audio helpers
+  function stopAudio() {
+    if (state.src) {
+      try {
+        state.src.stop();
+      } catch (_) {}
+      state.src = null;
+    }
+  }
+
+  function syncAudio(M, enabled, playing, timeSec) {
+    stopAudio();
+    if (!enabled || !playing || !M || !state.ac) return;
+    if (!M._audioBuf) {
+      const s = C.synthAudio(M);
+      M._audioBuf = state.ac.createBuffer(2, s.L.length, s.sr);
+      M._audioBuf.copyToChannel(s.L, 0);
+      M._audioBuf.copyToChannel(s.R, 1);
+    }
+    const src = state.ac.createBufferSource();
+    src.buffer = M._audioBuf;
+    src.connect(state.ac.destination);
+    src.start(0, Math.max(0, Math.min(timeSec, M._audioBuf.duration - 0.05)));
+    state.src = src;
+  }
+
+  function ensureAudioContext() {
+    if (!state.ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) state.ac = new AC();
+    }
+    if (state.ac && state.ac.state === 'suspended') {
+      state.ac.resume().catch(() => {});
+    }
+  }
+
+  // Canvas high-DPI sizing
+  function fitCanvas(canvas, logicalH) {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const cssW = Math.max(280, Math.floor(rect.width || 720));
+    const ch = logicalH || C.PH;
+    const cssH = Math.round((cssW * ch) / C.PW);
+    const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    const backW = Math.max(C.PW, Math.round(cssW * dpr));
+    const backH = Math.round((backW * ch) / C.PW);
+    if (canvas.width !== backW || canvas.height !== backH) {
+      canvas.width = backW;
+      canvas.height = backH;
+    }
+    canvas.style.height = cssH + 'px';
+  }
+
+  // Tabs
+  function switchTab(tab) {
+    if (!['series', 'tests', 'archive'].includes(tab)) return;
+    stopAudio();
+    state.activeTab = tab;
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      const on = btn.dataset.tab === tab;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+
+    $('#panel-series').hidden = tab !== 'series';
+    $('#panel-tests').hidden = tab !== 'tests';
+    $('#panel-archive').hidden = tab !== 'archive';
+
+    if (tab === 'series') {
+      if (state.curSeries) {
+        fitCanvas(sCanvas, state.sKeyOn ? C.PH : state.curSeries.CH);
+        state.sDirty = true;
+      }
+    } else if (tab === 'tests') {
+      if (!state.curTest && state.testsCatalog.length) {
+        loadTest(state.testsCatalog[0].id, false);
+      } else if (state.curTest) {
+        fitCanvas(tCanvas, C.PH);
+        state.tDirty = true;
+      }
+    }
+  }
+
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+
+  // Provenance badge helper
+  function setSourceBadge(el, source) {
+    if (!el) return;
+    if (source === 'cricsheet') {
+      el.textContent = 'Cricsheet Ball-by-Ball';
+      el.className = 'source-badge is-cricsheet';
+    } else if (source === 'mixed') {
+      el.textContent = 'Cricsheet + Scorecard';
+      el.className = 'source-badge is-mixed';
+    } else {
+      el.textContent = 'Scorecard-Reconstructed';
+      el.className = 'source-badge is-reconstructed';
+    }
+  }
+
+  // ==================== SERIES TAB ====================
+
+  function populateTeamFilter() {
+    const sel = $('#filter-team');
+    const teams = new Set();
+    state.seriesCatalog.forEach((s) => (s.teams || []).forEach((t) => teams.add(t)));
+    [...teams].sort().forEach((team) => {
+      const opt = document.createElement('option');
+      opt.value = team;
+      opt.textContent = team;
+      sel.appendChild(opt);
+    });
+  }
+
+  function applySeriesFilters() {
+    const team = $('#filter-team').value;
+    const decade = $('#filter-decade').value;
+    const result = $('#filter-result').value;
+
+    state.filteredSeries = state.seriesCatalog.filter((s) => {
+      if (team !== 'all' && !(s.teams || []).includes(team)) return false;
+      if (decade !== 'all' && s.decade !== decade) return false;
+      if (result !== 'all' && s.resultType !== result) return false;
+      return true;
+    });
+
+    $('#filter-count').textContent = `${state.filteredSeries.length} of ${state.seriesCatalog.length} series`;
+    renderTimelineRail();
+
+    if (state.filteredSeries.length > 0) {
+      const stillIn = state.curSeriesMeta && state.filteredSeries.some((s) => s.id === state.curSeriesMeta.id);
+      if (!stillIn) {
+        loadSeries(state.filteredSeries[0].id);
+      } else {
+        updateSeriesNavButtons();
+      }
+    } else {
+      updateSeriesNavButtons();
+    }
+  }
+
+  function renderTimelineRail() {
+    const rail = $('#timeline-rail');
+    rail.innerHTML = '';
+    if (!state.filteredSeries.length) {
+      const msg = document.createElement('span');
+      msg.className = 'selector-sub';
+      msg.textContent = 'No series match the active filters.';
+      rail.appendChild(msg);
+      return;
+    }
+
+    state.filteredSeries.forEach((s) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tl-pill' + (state.curSeriesMeta && state.curSeriesMeta.id === s.id ? ' is-active' : '');
+      btn.dataset.id = s.id;
+      btn.title = `${s.label} — ${s.result}`;
+
+      const top = document.createElement('span');
+      top.className = 'tl-top';
+      top.textContent = `#${String(s.order).padStart(2, '0')} · ${s.year}`;
+
+      const match = document.createElement('span');
+      match.className = 'tl-match';
+      const c0 = (s.codes && s.codes[0]) || C.code(s.teams[0]);
+      const c1 = (s.codes && s.codes[1]) || C.code(s.teams[1]);
+      match.textContent = `${c0} v ${c1}`;
+
+      const dots = document.createElement('span');
+      dots.className = 'tl-dots';
+      (s.testResults || []).forEach((r) => {
+        const dot = document.createElement('span');
+        dot.className = 'tl-dot';
+        dot.style.background = r === 0 ? s.col[0] : r === 1 ? s.col[1] : r === -2 ? C.RED : '#A8A398';
+        dots.appendChild(dot);
+      });
+
+      btn.append(top, match, dots);
+      btn.addEventListener('click', () => loadSeries(s.id));
+      rail.appendChild(btn);
+    });
+  }
+
+  function updateSeriesNavButtons() {
+    const list = state.filteredSeries.length ? state.filteredSeries : state.seriesCatalog;
+    const idx = state.curSeriesMeta ? list.findIndex((s) => s.id === state.curSeriesMeta.id) : -1;
+    $('#series-prev').disabled = idx <= 0;
+    $('#series-next').disabled = idx < 0 || idx >= list.length - 1;
+    if (state.curSeriesMeta) {
+      $('#series-index-badge').textContent = `#${String(state.curSeriesMeta.order).padStart(2, '0')} / ${state.seriesCatalog.length}`;
+    }
+    document.querySelectorAll('.tl-pill').forEach((el) => {
+      const active = state.curSeriesMeta && el.dataset.id === state.curSeriesMeta.id;
+      el.classList.toggle('is-active', active);
+      if (active) el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    });
+  }
+
+  function setMotifOpen(open) {
+    state.sRevealMotif = open;
+    $('#motif-toggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+    $('#motif-content').hidden = !open;
+    state.sDirty = true;
+  }
+
+  function renderSeriesMeta(meta, data) {
+    $('#series-title').textContent = meta.label;
+    $('#series-subtitle').textContent = `${meta.event} · ${meta.place} · ${meta.date}`;
+    $('#series-score-pill').textContent = meta.result;
+    setSourceBadge($('#series-source-badge'), meta.source);
+    $('#series-tagline').textContent = meta.tagline || '';
+    $('#series-source-note').textContent = (data && data.sourceNote) || meta.sourceNote || '';
+
+    // Per-Test summary rows
+    const listEl = $('#series-tests-summary');
+    listEl.innerHTML = '';
+    ((data && data.tests) || []).forEach((q, idx) => {
+      const row = document.createElement('div');
+      row.className = 'mini-test-row';
+      const left = document.createElement('span');
+      left.className = 'mini-test-city';
+      left.textContent = `${idx + 1}. ${q.city}`;
+      const right = document.createElement('span');
+      right.className = 'mini-test-res';
+      right.textContent = q.res || (q.w === -1 ? 'Drawn' : 'Tied');
+      if (q.w === 0) right.style.color = data.txt[0];
+      else if (q.w === 1) right.style.color = data.txt[1];
+      else if (q.w === -2) right.style.color = C.RED;
+      else right.style.color = '#63605B';
+      row.append(left, right);
+      listEl.appendChild(row);
+    });
+
+    // Keen-Eye Motif spoiler content (always starts collapsed on new series)
+    setMotifOpen(false);
+    const motif = (data && data.motif) || meta.motif || {};
+    $('#motif-label').textContent = motif.label || 'Signature motif';
+    $('#motif-clue').textContent = motif.clue || '';
+    $('#motif-reveal').textContent = motif.revealText || '';
+  }
+
+  function setSeriesPlaying(p) {
+    state.sPlay = p;
+    sPP.textContent = p ? 'Pause' : state.curSeries && state.sTime >= state.curSeries.dur - 0.05 ? 'Again' : 'Play';
+    state.sDirty = true;
+    syncAudio(state.curSeries, state.sSnd, state.sPlay && !state.sKeyOn, state.sTime);
+  }
+
+  function setSeriesKey(v) {
+    state.sKeyOn = v;
+    if (v) setSeriesPlaying(false);
+    sKeyBtn.textContent = v ? 'Close Key' : 'How to Read';
+    sKeyBtn.setAttribute('aria-pressed', v ? 'true' : 'false');
+    if (state.curSeries) fitCanvas(sCanvas, v ? C.PH : state.curSeries.CH);
+    state.sDirty = true;
+  }
+
+  async function loadSeries(id, jumpToFinal = false) {
+    const meta = state.seriesCatalog.find((s) => s.id === id);
+    if (!meta) return;
+    stopAudio();
+    state.curSeriesMeta = meta;
+    updateSeriesNavButtons();
+    sLoading.hidden = false;
+
+    try {
+      let data = state.seriesCache.get(id);
+      if (!data) {
+        const res = await fetch(meta.file);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        data = await res.json();
+        C.prepSeries(data);
+        state.seriesCache.set(id, data);
+      }
+      state.curSeries = data;
+      state.sKeyOn = false;
+      sKeyBtn.textContent = 'How to Read';
+      sKeyBtn.setAttribute('aria-pressed', 'false');
+
+      renderSeriesMeta(meta, data);
+      sSeek.max = String(data.dur);
+      fitCanvas(sCanvas, data.CH);
+
+      if (jumpToFinal) {
+        state.sTime = data.dur - 0.02;
+        setSeriesPlaying(false);
+      } else {
+        state.sTime = 0;
+        setSeriesPlaying(true);
+      }
+      sSeek.value = String(state.sTime);
+      state.sDirty = true;
+      window.history.replaceState(null, '', '#series/' + id);
+    } catch (err) {
+      $('#series-title').textContent = 'Unable to load series';
+      $('#series-tagline').textContent = String(err.message || err);
+    } finally {
+      sLoading.hidden = true;
+    }
+  }
+
+  // Series controls
+  $('#filter-team').addEventListener('change', applySeriesFilters);
+  $('#filter-decade').addEventListener('change', applySeriesFilters);
+  $('#filter-result').addEventListener('change', applySeriesFilters);
+  $('#filter-reset').addEventListener('click', () => {
+    $('#filter-team').value = 'all';
+    $('#filter-decade').value = 'all';
+    $('#filter-result').value = 'all';
+    applySeriesFilters();
+  });
+
+  $('#series-prev').addEventListener('click', () => {
+    const list = state.filteredSeries.length ? state.filteredSeries : state.seriesCatalog;
+    const idx = state.curSeriesMeta ? list.findIndex((s) => s.id === state.curSeriesMeta.id) : -1;
+    if (idx > 0) loadSeries(list[idx - 1].id);
+  });
+
+  $('#series-next').addEventListener('click', () => {
+    const list = state.filteredSeries.length ? state.filteredSeries : state.seriesCatalog;
+    const idx = state.curSeriesMeta ? list.findIndex((s) => s.id === state.curSeriesMeta.id) : -1;
+    if (idx >= 0 && idx < list.length - 1) loadSeries(list[idx + 1].id);
+  });
+
+  sPP.addEventListener('click', () => {
+    if (!state.curSeries) return;
+    if (state.sKeyOn) setSeriesKey(false);
+    if (!state.sPlay && state.sTime >= state.curSeries.dur - 0.05) state.sTime = 0;
+    setSeriesPlaying(!state.sPlay);
+  });
+
+  $('#series-restart').addEventListener('click', () => {
+    if (!state.curSeries) return;
+    if (state.sKeyOn) setSeriesKey(false);
+    state.sTime = 0;
+    sSeek.value = '0';
+    setSeriesPlaying(true);
+  });
+
+  $('#series-final').addEventListener('click', () => {
+    if (!state.curSeries) return;
+    if (state.sKeyOn) setSeriesKey(false);
+    state.sTime = state.curSeries.dur - 0.02;
+    sSeek.value = String(state.sTime);
+    setSeriesPlaying(false);
+  });
+
+  sSeek.addEventListener('input', () => {
+    if (!state.curSeries) return;
+    if (state.sKeyOn) setSeriesKey(false);
+    state.sTime = C.clamp(+sSeek.value, 0, state.curSeries.dur - 0.01);
+    state.sDirty = true;
+    syncAudio(state.curSeries, state.sSnd, state.sPlay, state.sTime);
+  });
+
+  sSndBtn.addEventListener('click', () => {
+    state.sSnd = !state.sSnd;
+    sSndBtn.textContent = state.sSnd ? 'Sound On' : 'Sound Off';
+    sSndBtn.setAttribute('aria-pressed', state.sSnd ? 'true' : 'false');
+    if (state.sSnd) ensureAudioContext();
+    syncAudio(state.curSeries, state.sSnd, state.sPlay && !state.sKeyOn, state.sTime);
+  });
+
+  sKeyBtn.addEventListener('click', () => setSeriesKey(!state.sKeyOn));
+
+  sCanvas.addEventListener('click', () => {
+    if (state.sKeyOn) {
+      setSeriesKey(false);
+      return;
+    }
+    sPP.click();
+  });
+
+  $('#motif-toggle').addEventListener('click', () => {
+    setMotifOpen(!state.sRevealMotif);
+  });
+
+  $('#motif-jump').addEventListener('click', () => {
+    if (!state.curSeries) return;
+    if (state.sKeyOn) setSeriesKey(false);
+    state.sTime = state.curSeries.dur - 0.02;
+    sSeek.value = String(state.sTime);
+    setSeriesPlaying(false);
+    setMotifOpen(true);
+  });
+
+  // ==================== WTC & CLASSIC TESTS TAB ====================
+
+  function renderTestsPillRail() {
+    const rail = $('#tests-pill-rail');
+    rail.innerHTML = '';
+    state.testsCatalog.forEach((tm) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'test-pill' + (state.curTestMeta && state.curTestMeta.id === tm.id ? ' is-active' : '');
+      btn.dataset.id = tm.id;
+
+      const cat = document.createElement('span');
+      cat.className = 'tp-cat';
+      cat.textContent = `${tm.categoryLabel || tm.category} · ${tm.year}`;
+
+      const name = document.createElement('span');
+      name.className = 'tp-name';
+      name.textContent = tm.label;
+
+      const teams = document.createElement('span');
+      teams.className = 'tp-teams';
+      const c0 = (tm.codes && tm.codes[0]) || C.code(tm.teams[0]);
+      const c1 = (tm.codes && tm.codes[1]) || C.code(tm.teams[1]);
+      teams.textContent = `${c0} v ${c1} · ${tm.result}`;
+
+      btn.append(cat, name, teams);
+      btn.addEventListener('click', () => loadTest(tm.id, false));
+      rail.appendChild(btn);
+    });
+  }
+
+  function inTestCard() {
+    return !state.tKeyOn && !state.tPlay && state.curTest && state.tTime >= state.curTest.tourAt - 0.25;
+  }
+
+  function resetTestInspector() {
+    C.SEL.a = C.SEL.z = C.SEL.p = null;
+    tInspector.innerHTML =
+      '<h3>Ask the Test Card</h3><p>Click <strong>Card</strong> (or wait for the film to fold), then tap any over, drag across a day for a bowling spell, or tap any batter or bowler name.</p>';
+    state.tDirty = true;
+  }
+
+  function renderTestInspector() {
+    const M = state.curTest;
+    if (!M) return;
+    const E = C.escHtml;
+    const O = M.overs || [];
+    let h = '';
+
+    if (C.SEL.p) {
+      const p = C.SEL.p;
+      h = `<h3>${E((M.full && M.full[p]) || p)}</h3>`;
+      (M.inn || []).forEach((q, i) => {
+        const b = ((M.bat && M.bat[i]) || []).find((z) => z[0] === p && z[1] !== null);
+        const w = ((M.bowl && M.bowl[i]) || []).find((z) => z[0] === p);
+        const nm = i < 2 ? 'First innings' : 'Second innings';
+        if (b) {
+          h += `<p><b>${b[1]}${b[5] ? '' : '*'}</b> off ${b[2]} balls — ${nm}, ${E(b[5] ? C.howT(b[5], b[6]) : 'not out')}</p>`;
+        }
+        if (w) {
+          h += `<p><b>${w[3]} for ${w[2]}</b> in ${C.ovs(w[1])} overs, ${w[4]} maiden${w[4] === 1 ? '' : 's'} (${nm})</p>`;
+        }
+      });
+      (M.events || [])
+        .filter((v) => v[0] === 'hurt' && String(v[2] || '').startsWith(p))
+        .forEach((v) => {
+          const ov = O[v[1]];
+          h += `<p>Hurt on day ${ov ? ov.day : '?'}: ${E(String(v[2]).split(', ')[1] || v[2])}.</p>`;
+        });
+    } else if (C.SEL.a !== null && C.SEL.z !== null) {
+      const a = Math.min(C.SEL.a, C.SEL.z);
+      const z = Math.max(C.SEL.a, C.SEL.z);
+      const L = O.slice(a, z + 1);
+      const e = O[z];
+      if (!e || !L.length) return;
+      const p0 = a && O[a - 1] ? O[a - 1].p : M.p0 || [0.35, 0.3, 0.35];
+      const sum = (f) => L.reduce((s, o) => s + f(o), 0);
+      const k = L.flatMap((o) => (o.k || []).map((q) => q[0] + ' ' + q[1]));
+      const bw = [...new Set(L.map((o) => o.w))];
+      const ev = (M.events || [])
+        .filter((v) => v[1] >= a && v[1] <= z)
+        .map((v) => (v[0] === 'ball' ? 'New ball' : v[0] === 'drop' ? 'Dropped by ' + v[2] : v[2]));
+      const P = (v) => v.map((x) => Math.round(x * 100)).join(' / ');
+      const br = (v, y, hh, op) => {
+        let x = 0;
+        return v
+          .map((q, j) => {
+            const fill = [C.bright(M.col[0]), C.DRAW_GREY, C.bright(M.col[1])][j];
+            const rect = `<rect x="${x.toFixed(1)}" y="${y}" width="${(q * 300).toFixed(1)}" height="${hh}" fill="${fill}" opacity="${op}"/>`;
+            x += q * 300;
+            return rect;
+          })
+          .join('');
+      };
+      const ovRange = a === z ? 'over ' + (e.o + 1) : 'overs ' + (O[a].o + 1) + ' to ' + (e.o + 1);
+      h = `<h3>Day ${e.day}. ${E(M.teams[e.sd])}, ${ovRange}</h3>`;
+      h += `<p><b>${sum((o) => o.r)} for ${k.length}</b> · ${sum((o) => o.d)} dot ball${sum((o) => o.d) === 1 ? '' : 's'} · ${C.scr(e.R, e.W)}</p>`;
+      h += `<p>${bw.length < 4 ? E(bw.join(', ')) : bw.length + ' bowlers'}${k.length ? '. Out: ' + E(k.join(', ')) : ''}${ev.length ? '. ' + E(ev.join('. ')) : ''}</p>`;
+      h += `<svg viewBox="0 0 300 26" aria-hidden="true">${br(p0, 0, 6, 0.6)}${br(e.p, 9, 17, 1)}</svg>`;
+      h += `<p>${E(M.teams[0])} / Draw / ${E(M.teams[1])}: ${P(p0)} → ${P(e.p)}</p>`;
+    }
+
+    if (h) {
+      tInspector.innerHTML = h + '<button type="button" id="inspector-close" class="inspector-close" aria-label="Clear selection">×</button>';
+      const closeBtn = $('#inspector-close');
+      if (closeBtn) closeBtn.addEventListener('click', resetTestInspector);
+    }
+    state.tDirty = true;
+  }
+
+  function setTestPlaying(p) {
+    state.tPlay = p;
+    if (p) {
+      tTip.hidden = true;
+      resetTestInspector();
+    }
+    tPP.textContent = p ? 'Pause' : state.curTest && state.tTime >= state.curTest.dur - 0.05 ? 'Again' : 'Play';
+    state.tDirty = true;
+    syncAudio(state.curTest, state.tSnd, state.tPlay && !state.tKeyOn, state.tTime);
+  }
+
+  function setTestKey(v) {
+    state.tKeyOn = v;
+    if (v) {
+      setTestPlaying(false);
+      tTip.hidden = true;
+    }
+    tKeyBtn.textContent = v ? 'Close' : 'Key';
+    tKeyBtn.setAttribute('aria-pressed', v ? 'true' : 'false');
+    state.tDirty = true;
+  }
+
+  async function loadTest(id, openCardImmediately = false) {
+    const meta = state.testsCatalog.find((t) => t.id === id);
+    if (!meta) return;
+    stopAudio();
+    state.curTestMeta = meta;
+    tLoading.hidden = false;
+    tTip.hidden = true;
+
+    document.querySelectorAll('.test-pill').forEach((el) => {
+      const active = el.dataset.id === id;
+      el.classList.toggle('is-active', active);
+      if (active) el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    });
+
+    try {
+      let data = state.testCache.get(id);
+      if (!data) {
+        const res = await fetch(meta.file);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        data = await res.json();
+        C.prepTest(data);
+        C.cardTest(data);
+        state.testCache.set(id, data);
+      }
+      state.curTest = data;
+      state.tKeyOn = false;
+      tKeyBtn.textContent = 'Key';
+      tKeyBtn.setAttribute('aria-pressed', 'false');
+
+      const catBadge = $('#test-cat-badge');
+      catBadge.textContent = meta.categoryLabel || meta.category;
+      catBadge.className = 'cat-badge ' + (meta.category === 'wtc-final' ? 'is-wtc' : meta.category === 'tied-test' ? 'is-tie' : '');
+      setSourceBadge($('#test-source-badge'), meta.source);
+      $('#test-title').textContent = `${meta.label} — ${meta.teams[0]} v ${meta.teams[1]}`;
+      $('#test-subtitle').textContent = `${meta.event} · ${meta.date}`;
+      $('#test-summary').textContent = meta.summary || meta.result;
+      $('#test-source-note').textContent = data.sourceNote || '';
+
+      tSeek.max = String(data.dur);
+      fitCanvas(tCanvas, C.PH);
+      resetTestInspector();
+
+      if (openCardImmediately) {
+        state.tTime = data.dur - 0.02;
+        setTestPlaying(false);
+      } else {
+        state.tTime = 0;
+        setTestPlaying(true);
+      }
+      tSeek.value = String(state.tTime);
+      state.tDirty = true;
+      window.history.replaceState(null, '', '#test/' + id);
+    } catch (err) {
+      $('#test-title').textContent = 'Unable to load Test';
+      $('#test-summary').textContent = String(err.message || err);
+    } finally {
+      tLoading.hidden = true;
+    }
+  }
+
+  // Test Canvas Pointer / Click Interactivity (Over, Spell drag, Batter/Bowler Name)
+  function testCanvasCoords(e) {
+    const r = tCanvas.getBoundingClientRect();
+    return [((e.clientX - r.left) / r.width) * C.PW, ((e.clientY - r.top) / r.height) * C.PH, r];
+  }
+
+  function testRowAt(y, free, x) {
+    const M = state.curTest;
+    if (!M || !M.C) return null;
+    const K = M.C;
+    const nd = (M.days || []).length;
+    const L = free && C.SEL.a !== null && M.overs[C.SEL.a] ? M.overs[C.SEL.a].day - 1 : Math.floor((y - K.y0 - 2) / K.rh);
+    if (L < 0 || L >= nd || (!free && y > K.y0 + nd * K.rh)) return null;
+    const D = (M.overs || []).filter((o) => o.day === L + 1);
+    if (!D.length) return null;
+    let best = D[0];
+    let minD = 1e9;
+    D.forEach((o) => {
+      const d = Math.abs(K.X(o.g) + 5 - x);
+      if (d < minD) {
+        minD = d;
+        best = o;
+      }
+    });
+    return minD < 44 || free ? best.g : null;
+  }
+
+  function testNameAt(x, y) {
+    const M = state.curTest;
+    if (!M || !M.C) return null;
+    const K = M.C;
+    const nd = (M.days || []).length;
+    const stripScale = K.stripScale || Math.min(1, K.rh / 134);
+    const n = Math.floor((y - K.y0) / K.rh);
+    const q = y - K.y0 - n * K.rh;
+    if (n >= 0 && n < nd) {
+      const stTop = K.topOff + 7 + 15.5 * stripScale + 2;
+      const stBot = stTop + 28 * stripScale;
+      const spBot = stBot + 25 * stripScale;
+      if (q >= stTop && q < stBot) {
+        const l = q < stTop + 14 * stripScale ? 0 : 1;
+        const s = K.st.find((it) => it.day === n + 1 && it.q.l === l && x >= K.X(it.x) - 2 && x <= K.X(it.z - 1e-6) + 12);
+        return s && s.q.p;
+      }
+      if (q >= stBot && q <= spBot) {
+        const e = q < stBot + 12 * stripScale ? 0 : 1;
+        const s = K.sp.find((it) => it.day === n + 1 && it.e === e && x >= K.X(it.a) - 2 && x <= K.X(it.z) + 12);
+        return s && s.w;
+      }
+      return null;
+    }
+    const h = (K.hit || []).find((it) => x >= it[0] && x <= it[0] + 492 && Math.abs(y - 5 - it[1]) < 9);
+    return h && h[2];
+  }
+
+  tCanvas.addEventListener('pointerdown', (e) => {
+    if (!inTestCard() || !e.isPrimary || !state.curTest) return;
+    const [x, y] = testCanvasCoords(e);
+    const K = state.curTest.C;
+    const nd = (state.curTest.days || []).length;
+    const q = (y - K.y0) % K.rh;
+    const overBandEnd = K.topOff + 7 + 15.5 * (K.stripScale || 1);
+    if (y > K.y0 && y < K.y0 + nd * K.rh && q < overBandEnd) {
+      const o = testRowAt(y, false, x);
+      if (o !== null) {
+        state.tDrag = { o, was: C.SEL.a === o && C.SEL.z === o, id: e.pointerId };
+        C.SEL.p = null;
+        C.SEL.a = C.SEL.z = o;
+        renderTestInspector();
+        try {
+          tCanvas.setPointerCapture(e.pointerId);
+        } catch (_) {}
+      }
+    }
+  });
+
+  tCanvas.addEventListener('pointermove', (e) => {
+    if (!state.tDrag || e.pointerId !== state.tDrag.id) return;
+    const [x, y] = testCanvasCoords(e);
+    const o = testRowAt(y, true, x);
+    if (o !== null && o !== C.SEL.z) {
+      C.SEL.z = o;
+      state.tDrag.was = false;
+      renderTestInspector();
+    }
+  });
+
+  ['pointerup', 'pointercancel'].forEach((evName) => {
+    tCanvas.addEventListener(evName, () => {
+      if (state.tDrag) {
+        if (state.tDrag.was) resetTestInspector();
+        state.tDrag = null;
+        state.tHi = performance.now();
+      }
+    });
+  });
+
+  tCanvas.addEventListener('click', (e) => {
+    if (state.tKeyOn) {
+      setTestKey(false);
+      return;
+    }
+    const M = state.curTest;
+    if (!M) return;
+    const [x, y, r] = testCanvasCoords(e);
+    if (inTestCard()) {
+      if (performance.now() - state.tHi < 80) return;
+      const p = testNameAt(x, y);
+      if (p && p !== C.SEL.p) {
+        C.SEL.a = C.SEL.z = null;
+        C.SEL.p = p;
+        renderTestInspector();
+      } else {
+        resetTestInspector();
+      }
+      return;
+    }
+
+    if (state.tTime > M.done) {
+      tPP.click();
+      return;
+    }
+
+    // During film: tap an over to show tooltip
+    let hit = null;
+    let minD = 36;
+    const ey = M.hasWall ? C.ease((state.tTime - M.sq) / 1.1) : 0;
+    (M.overs || []).forEach((o) => {
+      if (o.t0 === undefined || o.t0 > state.tTime) return;
+      const Y = C.yF(M, o.day - 1, ey);
+      if (y < Y - 70 || y > Y + 22) return;
+      const d = Math.abs(C.T0X + o.x + M.tw / 2 - x);
+      if (d < minD) {
+        minD = d;
+        hit = o;
+      }
+    });
+    if (!hit) {
+      tTip.hidden = true;
+      tPP.click();
+      return;
+    }
+    if (state.tPlay) setTestPlaying(false);
+    const E = C.escHtml;
+    const wkStr = hit.k && hit.k.length ? ', ' + E(hit.k.map((q) => q[0]).join(', ')) + ' out' : '';
+    tTip.innerHTML = `<b>${hit.r ? hit.r + ' run' + (hit.r > 1 ? 's' : '') : 'Maiden'}${wkStr}</b><br>Day ${hit.day}, over ${hit.o + 1}. ${E(hit.w)}<br>${hit.R}/${hit.W}. ${E(M.teams[0])} ${Math.round(hit.p[0] * 100)}%, draw ${Math.round(hit.p[1] * 100)}%, ${E(M.teams[1])} ${Math.round(hit.p[2] * 100)}%`;
+    tTip.hidden = false;
+    const stageRect = $('#test-stage').getBoundingClientRect();
+    const tw = tTip.offsetWidth || 220;
+    const left = C.clamp(r.left - stageRect.left + ((C.T0X + hit.x) / C.PW) * r.width - tw / 2, 8, stageRect.width - tw - 8);
+    const top = Math.min(r.top - stageRect.top + (C.yF(M, hit.day - 1, ey) / C.PH) * r.height + 14, stageRect.height - (tTip.offsetHeight || 70) - 8);
+    tTip.style.left = left + 'px';
+    tTip.style.top = Math.max(8, top) + 'px';
+  });
+
+  tPP.addEventListener('click', () => {
+    if (!state.curTest) return;
+    if (state.tKeyOn) setTestKey(false);
+    if (!state.tPlay && state.tTime >= state.curTest.dur - 0.05) state.tTime = 0;
+    setTestPlaying(!state.tPlay);
+  });
+
+  $('#test-restart').addEventListener('click', () => {
+    if (!state.curTest) return;
+    if (state.tKeyOn) setTestKey(false);
+    state.tTime = 0;
+    tSeek.value = '0';
+    setTestPlaying(true);
+  });
+
+  $('#test-cardb').addEventListener('click', () => {
+    if (!state.curTest) return;
+    setTestKey(false);
+    tTip.hidden = true;
+    state.tTime = state.curTest.dur - 0.02;
+    tSeek.value = String(state.tTime);
+    setTestPlaying(false);
+  });
+
+  tSeek.addEventListener('input', () => {
+    if (!state.curTest) return;
+    if (state.tKeyOn) setTestKey(false);
+    tTip.hidden = true;
+    state.tTime = C.clamp(+tSeek.value, 0, state.curTest.dur - 0.01);
+    state.tDirty = true;
+    syncAudio(state.curTest, state.tSnd, state.tPlay, state.tTime);
+  });
+
+  tSndBtn.addEventListener('click', () => {
+    state.tSnd = !state.tSnd;
+    tSndBtn.textContent = state.tSnd ? 'Sound On' : 'Sound Off';
+    tSndBtn.setAttribute('aria-pressed', state.tSnd ? 'true' : 'false');
+    if (state.tSnd) ensureAudioContext();
+    syncAudio(state.curTest, state.tSnd, state.tPlay && !state.tKeyOn, state.tTime);
+  });
+
+  tKeyBtn.addEventListener('click', () => setTestKey(!state.tKeyOn));
+
+  // ==================== ARCHIVE OVERVIEW / MATRIX TAB ====================
+
+  function renderArchive(query = '') {
+    const q = query.trim().toLowerCase();
+    const statsEl = $('#archive-stats');
+    const cricSeries = state.seriesCatalog.filter((s) => s.source === 'cricsheet').length;
+    const mixedSeries = state.seriesCatalog.filter((s) => s.source === 'mixed').length;
+    const cricTests = state.testsCatalog.filter((t) => t.source === 'cricsheet').length;
+    const reconTotal = state.seriesCatalog.length + state.testsCatalog.length - cricSeries - mixedSeries - cricTests;
+    statsEl.innerHTML = '';
+    [
+      `${state.seriesCatalog.length} Iconic Series`,
+      `${state.testsCatalog.length} WTC & Classic Tests`,
+      `${cricSeries + cricTests} Cricsheet${mixedSeries ? ` · ${mixedSeries} Mixed` : ''} · ${reconTotal} Reconstructed`
+    ].forEach((txt) => {
+      const chip = document.createElement('span');
+      chip.className = 'stat-chip';
+      chip.textContent = txt;
+      statsEl.appendChild(chip);
+    });
+
+    // Series Grid
+    const sGrid = $('#archive-series-grid');
+    sGrid.innerHTML = '';
+    const filteredS = state.seriesCatalog.filter((s) => {
+      if (!q) return true;
+      const hay = [s.label, s.event, s.place, s.year, s.result, s.tagline, ...(s.teams || []), s.motif && s.motif.label].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+
+    filteredS.forEach((s) => {
+      const card = document.createElement('article');
+      card.className = 'arch-card';
+
+      const top = document.createElement('div');
+      top.className = 'arch-top';
+      const ord = document.createElement('span');
+      ord.textContent = `#${String(s.order).padStart(2, '0')} · ${s.year} · ${s.numTests} Tests`;
+      const badge = document.createElement('span');
+      setSourceBadge(badge, s.source);
+      top.append(ord, badge);
+
+      const title = document.createElement('h4');
+      title.className = 'arch-title';
+      title.textContent = s.label;
+
+      const teams = document.createElement('div');
+      teams.className = 'arch-teams';
+      const matchup = document.createElement('span');
+      matchup.textContent = `${s.teams[0]} v ${s.teams[1]}`;
+      const resTxt = document.createElement('span');
+      resTxt.textContent = s.result;
+      resTxt.style.color = s.winnerIdx === 0 ? s.txt[0] : s.winnerIdx === 1 ? s.txt[1] : '#2A2A33';
+      teams.append(matchup, resTxt);
+
+      // Per-Test result chips
+      const chips = document.createElement('div');
+      chips.className = 'arch-chips';
+      const c0 = (s.codes && s.codes[0]) || C.code(s.teams[0]);
+      const c1 = (s.codes && s.codes[1]) || C.code(s.teams[1]);
+      (s.testResults || []).forEach((r) => {
+        const ch = document.createElement('span');
+        ch.className = 'res-chip' + (r === -1 ? ' is-draw' : r === -2 ? ' is-tie' : '');
+        if (r === 0) {
+          ch.textContent = c0;
+          ch.style.background = s.col[0];
+        } else if (r === 1) {
+          ch.textContent = c1;
+          ch.style.background = s.col[1];
+        } else if (r === -2) {
+          ch.textContent = 'TIE';
+        } else {
+          ch.textContent = 'DRW';
+        }
+        chips.appendChild(ch);
+      });
+
+      const motifP = document.createElement('p');
+      motifP.className = 'arch-motif';
+      motifP.textContent = s.motif && s.motif.label ? `Motif: ${s.motif.label}` : s.tagline;
+
+      const actions = document.createElement('div');
+      actions.className = 'arch-actions';
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'btn-primary btn-sm';
+      openBtn.textContent = 'Watch Series';
+      openBtn.addEventListener('click', () => {
+        switchTab('series');
+        loadSeries(s.id, false);
+      });
+      const finalBtn = document.createElement('button');
+      finalBtn.type = 'button';
+      finalBtn.className = 'btn-outline btn-sm';
+      finalBtn.textContent = 'Final Frame';
+      finalBtn.addEventListener('click', () => {
+        switchTab('series');
+        loadSeries(s.id, true);
+      });
+      actions.append(openBtn, finalBtn);
+
+      card.append(top, title, teams, chips, motifP, actions);
+      sGrid.appendChild(card);
+    });
+
+    // Standalone Tests Grid
+    const tGrid = $('#archive-tests-grid');
+    tGrid.innerHTML = '';
+    const filteredT = state.testsCatalog.filter((tm) => {
+      if (!q) return true;
+      const hay = [tm.label, tm.event, tm.place, tm.year, tm.result, tm.summary, tm.categoryLabel, ...(tm.teams || [])].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+
+    filteredT.forEach((tm) => {
+      const card = document.createElement('article');
+      card.className = 'arch-card';
+
+      const top = document.createElement('div');
+      top.className = 'arch-top';
+      const cat = document.createElement('span');
+      cat.className = 'cat-badge ' + (tm.category === 'wtc-final' ? 'is-wtc' : tm.category === 'tied-test' ? 'is-tie' : '');
+      cat.textContent = `${tm.categoryLabel || tm.category} · ${tm.year}`;
+      const badge = document.createElement('span');
+      setSourceBadge(badge, tm.source);
+      top.append(cat, badge);
+
+      const title = document.createElement('h4');
+      title.className = 'arch-title';
+      title.textContent = `${tm.label} — ${tm.teams[0]} v ${tm.teams[1]}`;
+
+      const resP = document.createElement('div');
+      resP.className = 'arch-teams';
+      const evSpan = document.createElement('span');
+      evSpan.textContent = tm.event;
+      const rSpan = document.createElement('span');
+      rSpan.textContent = tm.result;
+      rSpan.style.color = tm.winnerIdx === 0 ? tm.txt[0] : tm.winnerIdx === 1 ? tm.txt[1] : tm.outcomeType === 'tie' ? C.RED : '#2A2A33';
+      resP.append(evSpan, rSpan);
+
+      const sumP = document.createElement('p');
+      sumP.className = 'arch-motif';
+      sumP.textContent = tm.summary;
+
+      const actions = document.createElement('div');
+      actions.className = 'arch-actions';
+      const filmBtn = document.createElement('button');
+      filmBtn.type = 'button';
+      filmBtn.className = 'btn-primary btn-sm';
+      filmBtn.textContent = 'Watch Film';
+      filmBtn.addEventListener('click', () => {
+        switchTab('tests');
+        loadTest(tm.id, false);
+      });
+      const cardBtn = document.createElement('button');
+      cardBtn.type = 'button';
+      cardBtn.className = 'btn-outline btn-sm';
+      cardBtn.textContent = 'Open Card';
+      cardBtn.addEventListener('click', () => {
+        switchTab('tests');
+        loadTest(tm.id, true);
+      });
+      actions.append(filmBtn, cardBtn);
+
+      card.append(top, title, resP, sumP, actions);
+      tGrid.appendChild(card);
+    });
+  }
+
+  $('#archive-search').addEventListener('input', (e) => renderArchive(e.target.value));
+
+  // ==================== KEYBOARD SHORTCUTS ====================
+
+  window.addEventListener('keydown', (e) => {
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' && e.target.type !== 'range') return;
+    if (tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+    if (e.code === 'Escape') {
+      if (state.activeTab === 'series' && state.sKeyOn) setSeriesKey(false);
+      else if (state.activeTab === 'tests') {
+        if (state.tKeyOn) setTestKey(false);
+        else resetTestInspector();
+      }
+      return;
+    }
+
+    if (e.code === 'Space' && tag !== 'BUTTON') {
+      e.preventDefault();
+      if (state.activeTab === 'series') sPP.click();
+      else if (state.activeTab === 'tests') tPP.click();
+      return;
+    }
+
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+      if (state.activeTab === 'series') {
+        e.preventDefault();
+        if (e.code === 'ArrowLeft') $('#series-prev').click();
+        else $('#series-next').click();
+      } else if (state.activeTab === 'tests' && state.curTest) {
+        e.preventDefault();
+        if (state.tPlay) setTestPlaying(false);
+        const O = state.curTest.overs || [];
+        if (!O.length) return;
+        let j = -1;
+        while (j + 1 < O.length && O[j + 1].t1 <= state.tTime) j++;
+        j = C.clamp(j + (e.code === 'ArrowRight' ? 1 : -1), 0, O.length - 1);
+        state.tTime = C.clamp((O[j].t1 || 0) + 0.02, 0, state.curTest.dur - 0.01);
+        tSeek.value = String(state.tTime);
+        tTip.hidden = true;
+        state.tDirty = true;
+      }
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (state.activeTab === 'series' && state.curSeries) {
+      fitCanvas(sCanvas, state.sKeyOn ? C.PH : state.curSeries.CH);
+      state.sDirty = true;
+    } else if (state.activeTab === 'tests' && state.curTest) {
+      fitCanvas(tCanvas, C.PH);
+      state.tDirty = true;
+    }
+  });
+
+  // ==================== ANIMATION LOOP ====================
+
+  function tick(now) {
+    const dt = state.lastFrame ? Math.min(0.1, (now - state.lastFrame) / 1000) : 0.016;
+    state.lastFrame = now;
+
+    if (state.activeTab === 'series' && state.curSeries) {
+      if (state.sPlay && !state.sKeyOn) {
+        state.sTime += dt;
+        if (state.sTime >= state.curSeries.dur - 0.02) {
+          state.sTime = state.curSeries.dur - 0.02;
+          setSeriesPlaying(false);
+        }
+        sSeek.value = String(state.sTime);
+        state.sDirty = true;
+      }
+      if (state.sDirty) {
+        if (state.sKeyOn) C.drawKey(sCtx);
+        else C.drawSeries(sCtx, state.curSeries, state.sTime, { revealMotif: state.sRevealMotif });
+        state.sDirty = false;
+      }
+    } else if (state.activeTab === 'tests' && state.curTest) {
+      if (state.tPlay && !state.tKeyOn) {
+        state.tTime += dt;
+        if (state.tTime >= state.curTest.dur - 0.02) {
+          state.tTime = state.curTest.dur - 0.02;
+          setTestPlaying(false);
+        }
+        tSeek.value = String(state.tTime);
+        state.tDirty = true;
+      }
+      if (tHint) {
+        const msg = state.tKeyOn
+          ? 'Tap canvas or click Close to return.'
+          : inTestCard()
+          ? 'Card open: tap an over, drag for a spell, or tap any player name.'
+          : 'Tap any over to inspect it, or click Card to jump to the scorecard.';
+        if (tHint.textContent !== msg) tHint.textContent = msg;
+      }
+      if (state.tDirty) {
+        if (state.tKeyOn) C.drawKey(tCtx);
+        else C.drawTest(tCtx, state.curTest, state.tTime);
+        state.tDirty = false;
+      }
+    }
+
+    window.requestAnimationFrame(tick);
+  }
+
+  // ==================== BOOTSTRAP ====================
+
+  async function init() {
+    try {
+      await Promise.all([400, 500, 600, 700].map((w) => document.fonts.load(`${w} 32px "Anek Latin"`))).catch(() => {});
+      const [sRes, tRes] = await Promise.all([fetch('data/series_catalog.json'), fetch('data/tests_catalog.json')]);
+      if (!sRes.ok || !tRes.ok) throw new Error('Failed to load atlas catalogs.');
+      const sJson = await sRes.json();
+      const tJson = await tRes.json();
+
+      state.seriesCatalog = sJson.series || [];
+      state.testsCatalog = tJson.tests || [];
+      state.filteredSeries = state.seriesCatalog.slice();
+
+      populateTeamFilter();
+      renderTimelineRail();
+      renderTestsPillRail();
+      renderArchive();
+
+      // Handle initial deep-link hash if present
+      const hash = window.location.hash || '';
+      if (hash.startsWith('#test/')) {
+        const tid = hash.slice(6);
+        switchTab('tests');
+        await loadTest(tid || (state.testsCatalog[0] && state.testsCatalog[0].id), false);
+      } else if (hash === '#archive') {
+        switchTab('archive');
+      } else if (hash.startsWith('#series/')) {
+        const sid = hash.slice(8);
+        const match = state.seriesCatalog.find((s) => s.id === sid);
+        await loadSeries(match ? match.id : state.seriesCatalog[0].id, false);
+      } else if (state.seriesCatalog.length) {
+        await loadSeries(state.seriesCatalog[0].id, false);
+      }
+
+      window.requestAnimationFrame(tick);
+    } catch (err) {
+      $('#series-title').textContent = 'Atlas data not loaded yet';
+      $('#series-tagline').textContent = String(err.message || err);
+    }
+  }
+
+  init();
+})();

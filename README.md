@@ -1,0 +1,39 @@
+# Test Cricket Atlas
+
+**Explore live:** https://sanh2o.github.io/test-cricket-atlas/
+
+An interactive, zero-dependency HTML5 Canvas atlas rendering **25 iconic Test cricket series (2001–2025)**, all **3 World Test Championship Finals (2021, 2023, 2025)**, **both Tied Tests in history (Brisbane 1960 & Chennai 1986)**, and **5 classic standalone Tests** in an animated **Longhand** visual grammar.
+
+## What's inside
+
+- **25 Iconic Test Series (2001–2025):** Chronological animated Series Longhand generalized for 2, 3, 4, and 5-Test series, with team/decade/result filters, 25-node timeline rail, playback & seek controls, WebAudio sound toggle, and a subtle factual **Keen-Eye signature motif** rooted in real match events (with an optional spoiler spotlight reveal).
+- **WTC Finals & Classic Standalone Tests (10 Tests):** Full Test Match Longhand film + interactive tappable **Dense Test Card** + **Key** legend covering:
+  - **WTC Finals (100% Cricsheet):** 2021 (IND vs NZ), 2023 (AUS vs IND), 2025 (SA vs AUS at Lord's)
+  - **Both Tied Tests (dead-even 50/50 final bar):** Brisbane 1960 (AUS vs WI, 737–737) & Chennai 1986 (IND vs AUS, 744–744)
+  - **5 Classic Tests:** Kolkata 2001, Edgbaston 2005, Durban 2019, Headingley 2019, Sydney 2021 (with the full 259-ball Day-5 wall)
+- **Archive Matrix:** Compact scannable overview of all 25 series and 10 standalone Tests with scoreline chips, search, data provenance badges, and one-click jump to Film, Final Frame, or Test Card.
+
+## Data provenance & verification
+
+Every number can be checked against open data:
+
+- **Cricsheet ball-by-ball (`cricsheet`):** 23 full series (92 Tests) + 4 of 5 Tests in Ashes 2005 (`mixed`) + 7 standalone Tests (including all 3 WTC Finals) are parsed directly from official [Cricsheet](https://cricsheet.org/) Men's Test JSONs and verified with **137,080 automated recount assertions (0 discrepancies)** across runs, wickets, overs, declarations, and match outcomes.
+- **Scorecard-reconstructed (`scorecard-reconstructed`):** Pre-Cricsheet landmarks (`bgt-2001`, `ashes-2005` Old Trafford, `kolkata-2001`, `tied-1960-brisbane`, `tied-1986-chennai`) match exact verified historical totals, wickets, overs, fall-of-wickets, and match outcomes, and are transparently badged in the UI and Archive Matrix.
+
+## Architecture & privacy
+
+- **Strict CSP (`script-src 'self'`):** Zero inline scripts, zero inline event handlers, zero external CDNs, zero trackers/analytics.
+- **Self-hosted typography:** SIL OFL `Anek Latin` (400–700) bundled locally in `site/fonts/`.
+- **Lightweight static delivery:** Split on-demand JSON payloads (`~27 KB` initial catalogs; `~2.65 MB` total site uncompressed, `~419 KB` gzipped data).
+
+## Local preview
+
+```bash
+python3 -m http.server 8080 --directory site
+```
+
+Then open `http://localhost:8080/`.
+
+## License
+
+MIT License (see `LICENSE`). Ball-by-ball match records originate from [Cricsheet](https://cricsheet.org/) (CC BY 4.0); typography uses SIL Open Font License (`site/fonts/OFL_Anek_Latin.txt`).

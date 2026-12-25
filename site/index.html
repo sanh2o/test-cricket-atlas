@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Test Cricket Atlas — 25 Iconic Series (2001–2025) &amp; Classic Tests</title>
+  <meta name="description" content="Longhand interactive visual atlas of 25 iconic Test cricket series (2001–2025), World Test Championship Finals, and all-time classic Tests including both Tied Tests.">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="engine/core.js"></script>
+  <script defer src="engine/motifs.js"></script>
+  <script defer src="engine/series_engine.js"></script>
+  <script defer src="engine/test_engine.js"></script>
+  <script defer src="engine/test_card.js"></script>
+  <script defer src="engine/sound.js"></script>
+  <script defer src="engine/key.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <a id="frontdoor-link" class="fd-link" href="/" hidden>← FrontDoor</a>
+        <div class="brand-titles">
+          <h1>Test Cricket Atlas</h1>
+          <p class="subtitle">25 Iconic Series (2001–2025), WTC Finals &amp; Classic Tests in Longhand</p>
+        </div>
+      </div>
+      <nav class="main-tabs" role="tablist" aria-label="Atlas sections">
+        <button id="tab-btn-series" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="panel-series" type="button" data-tab="series">25 Iconic Series</button>
+        <button id="tab-btn-tests" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-tests" type="button" data-tab="tests">WTC &amp; Classic Tests</button>
+        <button id="tab-btn-archive" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-archive" type="button" data-tab="archive">Archive Matrix</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- TAB 1: 25 ICONIC SERIES -->
+    <section id="panel-series" class="tab-panel is-active" role="tabpanel" aria-labelledby="tab-btn-series">
+      <div class="filter-bar" aria-label="Filter iconic series">
+        <div class="filter-controls">
+          <label class="field">
+            <span>Team</span>
+            <select id="filter-team" aria-label="Filter by team">
+              <option value="all">All Teams</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Era</span>
+            <select id="filter-decade" aria-label="Filter by decade">
+              <option value="all">2001–2025</option>
+              <option value="2000s">2001–2009</option>
+              <option value="2010s">2010–2019</option>
+              <option value="2020s">2020–2025</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Outcome</span>
+            <select id="filter-result" aria-label="Filter by series result">
+              <option value="all">All Results</option>
+              <option value="decisive">Decisive</option>
+              <option value="drawn">Drawn Series</option>
+            </select>
+          </label>
+          <button id="filter-reset" class="btn-ghost" type="button">Reset</button>
+          <span id="filter-count" class="filter-count" aria-live="polite">25 of 25 series</span>
+        </div>
+        <div id="timeline-rail" class="timeline-rail" role="navigation" aria-label="Chronological series timeline"></div>
+      </div>
+
+      <div class="workspace-grid">
+        <div class="canvas-column">
+          <div class="canvas-sheet">
+            <canvas id="series-canvas" role="img" aria-label="Animated Longhand visualization of the selected Test series"></canvas>
+            <div id="series-loading" class="canvas-status" hidden>Loading series data…</div>
+          </div>
+        </div>
+
+        <aside class="inspector-column">
+          <div class="card-panel">
+            <div class="series-nav-row">
+              <button id="series-prev" class="btn-outline" type="button" aria-label="Previous series">← Prev</button>
+              <span id="series-index-badge" class="index-badge">#01 / 25</span>
+              <button id="series-next" class="btn-outline" type="button" aria-label="Next series">Next →</button>
+            </div>
+
+            <div class="meta-header">
+              <h2 id="series-title">Loading…</h2>
+              <p id="series-subtitle" class="meta-sub"></p>
+              <div class="badge-row">
+                <span id="series-score-pill" class="score-pill"></span>
+                <span id="series-source-badge" class="source-badge"></span>
+              </div>
+              <p id="series-tagline" class="meta-tagline"></p>
+            </div>
+
+            <div class="transport-box">
+              <div class="transport-buttons">
+                <button id="series-pp" class="btn-primary" type="button">Pause</button>
+                <button id="series-restart" class="btn-outline" type="button">Restart</button>
+                <button id="series-final" class="btn-outline" type="button">Final Frame</button>
+              </div>
+              <div class="seek-row">
+                <input id="series-seek" type="range" min="0" max="10" step="0.01" value="0" aria-label="Series animation position">
+              </div>
+              <div class="transport-secondary">
+                <button id="series-snd" class="btn-outline" type="button" aria-pressed="false">Sound Off</button>
+                <button id="series-key" class="btn-outline" type="button" aria-pressed="false">How to Read</button>
+              </div>
+              <p class="shortcut-hint">Space: Play/Pause · ←/→: Prev/Next Series</p>
+            </div>
+
+            <div id="series-tests-summary" class="mini-tests-list" aria-label="Test-by-Test summary"></div>
+
+            <!-- Keen-Eye Detail Spoiler Toggle (collapsed by default) -->
+            <div class="motif-box">
+              <button id="motif-toggle" class="motif-toggle" type="button" aria-expanded="false" aria-controls="motif-content">
+                <span class="motif-toggle-title">Keen-eye detail (spoiler)</span>
+                <span class="motif-chevron" aria-hidden="true">▾</span>
+              </button>
+              <div id="motif-content" class="motif-content" hidden>
+                <p id="motif-label" class="motif-label"></p>
+                <p id="motif-clue" class="motif-clue"></p>
+                <p id="motif-reveal" class="motif-reveal"></p>
+                <button id="motif-jump" class="btn-ghost btn-sm" type="button">Highlight on final frame</button>
+              </div>
+            </div>
+
+            <p id="series-source-note" class="provenance-note"></p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: WTC FINALS & ICONIC STANDALONE TESTS -->
+    <section id="panel-tests" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-tests" hidden>
+      <div class="tests-selector-bar">
+        <div class="tests-selector-head">
+          <span class="selector-label">Choose a Test Match</span>
+          <span class="selector-sub">Full Longhand Film + Tappable Dense Test Card (incl. WTC Finals &amp; Both Tied Tests)</span>
+        </div>
+        <div id="tests-pill-rail" class="tests-pill-rail" role="navigation" aria-label="Standalone Test matches"></div>
+      </div>
+
+      <div class="workspace-grid">
+        <div class="canvas-column">
+          <div class="canvas-sheet" id="test-stage">
+            <canvas id="test-canvas" role="img" aria-label="Animated Longhand film and interactive scorecard of the selected Test match"></canvas>
+            <div id="test-tip" class="canvas-tip" role="status" hidden></div>
+            <div id="test-loading" class="canvas-status" hidden>Loading Test match…</div>
+          </div>
+        </div>
+
+        <aside class="inspector-column">
+          <div class="card-panel">
+            <div class="meta-header">
+              <div class="badge-row">
+                <span id="test-cat-badge" class="cat-badge"></span>
+                <span id="test-source-badge" class="source-badge"></span>
+              </div>
+              <h2 id="test-title">Select a Test</h2>
+              <p id="test-subtitle" class="meta-sub"></p>
+              <p id="test-summary" class="meta-tagline"></p>
+            </div>
+
+            <div class="transport-box">
+              <div class="transport-buttons">
+                <button id="test-pp" class="btn-primary" type="button">Pause</button>
+                <button id="test-restart" class="btn-outline" type="button">Restart</button>
+                <button id="test-cardb" class="btn-outline" type="button">Card</button>
+              </div>
+              <div class="seek-row">
+                <input id="test-seek" type="range" min="0" max="10" step="0.01" value="0" aria-label="Test match animation position">
+              </div>
+              <div class="transport-secondary">
+                <button id="test-snd" class="btn-outline" type="button" aria-pressed="false">Sound Off</button>
+                <button id="test-keyb" class="btn-outline" type="button" aria-pressed="false">Key</button>
+              </div>
+              <p id="test-hint" class="shortcut-hint">Tap an over during the film, or open Card to inspect spells &amp; players.</p>
+            </div>
+
+            <div id="test-inspector" class="inspector-card" role="status" aria-live="polite">
+              <h3>Ask the Test Card</h3>
+              <p>Click <strong>Card</strong> (or wait for the film to fold), then tap any over, drag across a day for a bowling spell, or tap any batter or bowler name.</p>
+            </div>
+
+            <p id="test-source-note" class="provenance-note"></p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 3: ARCHIVE OVERVIEW / MATRIX -->
+    <section id="panel-archive" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-archive" hidden>
+      <div class="archive-header">
+        <div>
+          <h2>Archive Matrix</h2>
+          <p class="archive-sub">Every curated Test series (2001–2025) and standalone classic at a glance — with per-Test result strips, keen-eye motifs, and transparent data provenance.</p>
+        </div>
+        <div class="archive-stats" id="archive-stats"></div>
+      </div>
+
+      <div class="archive-section">
+        <div class="archive-section-head">
+          <h3>25 Iconic Test Series (2001–2025)</h3>
+          <div class="archive-search-wrap">
+            <input id="archive-search" type="search" placeholder="Filter by team, year, venue, or motif…" aria-label="Search archive">
+          </div>
+        </div>
+        <div id="archive-series-grid" class="archive-grid"></div>
+      </div>
+
+      <div class="archive-section">
+        <div class="archive-section-head">
+          <h3>WTC Finals &amp; Iconic Standalone Tests</h3>
+        </div>
+        <div id="archive-tests-grid" class="archive-grid archive-tests-grid"></div>
+      </div>
+
+      <footer class="archive-footer">
+        <p><strong>Data Provenance:</strong> Matches marked <span class="source-badge is-cricsheet">Cricsheet</span> are recounted ball-by-ball directly from open Cricsheet (cricsheet.org) JSON data. Pre-Cricsheet landmarks (1960, 1986, 2001) marked <span class="source-badge is-reconstructed">Scorecard</span> use verified official innings totals, overs, declarations, fall-of-wickets, and player statistics.</p>
+      </footer>
+    </section>
+  </main>
+</body>
+</html>
